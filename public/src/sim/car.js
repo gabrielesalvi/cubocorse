@@ -182,7 +182,7 @@ export class Car {
   }
 
   /**
-   * inp: {throttle 0..1, brake 0..1, steer -1..1 (già filtrato), handbrake bool, assist bool}
+   * inp: {throttle 0..1, brake 0..1, steer -1..1 (già filtrato), handbrake bool, assist bool, sterzoLibero bool}
    * env: {wet: 0..1}
    */
   step(dt, inp, env) {
@@ -268,10 +268,13 @@ export class Car {
       if (this._revT > 0.35) { this.gear = -1; this._revT = 0; }
     } else this._revT = 0;
 
-    // modalità: arcade (tastiera con aiuti), realistica (giocatore senza aiuti), IA (né l'una né l'altra)
-    const arcade = !!inp.assist && !inp.sim, sim = !!inp.sim;
+    // modalità: arcade (tastiera con aiuti), realistica (giocatore senza aiuti), IA (né l'una né l'altra).
+    // libero = arcade senza aiuti allo sterzo (controller con «Aiuti allo sterzo: No», 22-11): la fisica resta quella
+    // arcade del giocatore (ESC del modello di guida, sbandata smorzata), ma niente tetto allo sterzo, niente controsterzo
+    // automatico e niente limitatore di deriva. Prima «No» mandava assist: false e la fisica girava in modalità IA.
+    const arcade = !!inp.assist && !inp.sim, sim = !!inp.sim, libero = arcade && !!inp.sterzoLibero;
     let dmax = maxSteer(v);
-    if ((arcade && v > 12) || (sim && inp.assist && v > 8)) {
+    if ((arcade && !libero && v > 12) || (sim && inp.assist && !inp.sterzoLibero && v > 8)) {
       // in velocità il tasto gira le ruote quanto le gomme possono reggere (più un margine per sentire il limite),
       // non di più: altrimenti ogni colpo di sterzo diventa una sbandata e al rilascio l'auto fa il pendolo.
       // In realistica (solo tastiera, da Cubo Corse) si ferma poco oltre l'angolo di massima aderenza: con un tasto non si
@@ -287,12 +290,12 @@ export class Car {
     }
     const vls = Math.max(Math.abs(this.vLong), 2.5);
     const beta = Math.atan2(this.vLat, vls);
-    if (arcade && AIUTI.controsterzo && v > 6 && Math.abs(beta) > 0.07) {
+    if (arcade && !libero && AIUTI.controsterzo && v > 6 && Math.abs(beta) > 0.07) {
       // controsterzo automatico (solo tastiera)
       delta += Math.max(-0.25, Math.min(0.25, (beta - Math.sign(beta) * 0.07) * 0.8));
     }
     // limitatore di deriva: le ruote anteriori non superano il picco di aderenza (non in modalità realistica)
-    if (!sim && (AIUTI.limitatore || !arcade) && v > 8 && this.air === 0) {
+    if (!sim && !libero && (AIUTI.limitatore || !arcade) && v > 8 && this.air === 0) {
       const aKin = Math.atan2(this.vLat + this.r * sp.a, vls) * (this.vLong >= 0 ? 1 : -1);
       const lim = 0.135;
       delta = Math.max(aKin - lim, Math.min(aKin + lim, delta));
@@ -445,8 +448,9 @@ export class Car {
    * l'auto, un frontale la ferma, una strisciata la rallenta. Dopo, la vecchia distanza dal centro resta solo come rete
    * di sicurezza (30 m oltre il bordo, Track.barrier).
    */
-  _barriereVere() {
+  _barriereVere(dt = 1 / 120) {
     const tr = this.track, hl = this.halfL, hw = this.halfW;
+    let sJ = 0, sLx = 0, sLz = 0;   // strisciata (22-11): spinta del muro in questo passo e dove tocca, per i danni
     if (this._x0 === undefined || Math.hypot(this.x - this._x0, this.z - this._z0) > 3) { this._x0 = this.x; this._z0 = this.z; this._yaw0 = this.yaw; }   // primo passo o auto rimessa in pista
     const c0 = Math.cos(this._yaw0), s0 = Math.sin(this._yaw0);
     let forte = null, tocco = false;
@@ -461,6 +465,7 @@ export class Car {
         if (!c) continue;
         n++;
         const vn = this._urto(px, pz, c.nx, c.nz, c.depth, c.type);
+        if (vn > 0) { sJ += this._jn; sLx += this._jn * lx; sLz += this._jn * lz; }
         if (vn > 0 && (!forte || vn > forte.speed)) forte = { speed: vn, x: px, z: pz, nx: -c.nx, nz: -c.nz };
       }
       for (const k of tr.spigoliSolidi(this.x, this.z)) {
@@ -475,6 +480,7 @@ export class Car {
         let nx, nz, dep;
         if (ez < ex) { const g = -Math.sign(lz || 1); nx = -sy * g; nz = cy * g; dep = ez; } else { const g = -Math.sign(lx || 1); nx = cy * g; nz = sy * g; dep = ex; }
         const vn = this._urto(sp.x, sp.z, nx, nz, dep, sp.type);
+        if (vn > 0) { sJ += this._jn; sLx += this._jn * lx; sLz += this._jn * lz; }
         if (vn > 0 && (!forte || vn > forte.speed)) forte = { speed: vn, x: sp.x, z: sp.z, nx: -nx, nz: -nz };
       }
       if (!n) break;
@@ -482,6 +488,9 @@ export class Car {
     }
     if (forte && forte.speed > 1.2) this.impacts.push({ type: 'muro', car: this, speed: forte.speed, x: forte.x, z: forte.z, y: this.y + 0.5, nx: forte.nx, nz: forte.nz, scrape: forte.speed < 4 });
     if (tocco && this.speed > 5) this.scraping = 0.15;
+    // strisciata (22-11, M240): spinta media del muro in g e punto medio del contatto (avanti, destra) in coordinate
+    // dell'auto. La legge Race._dannoStrisciata: una strisciata lunga a muro consuma ruote e sospensioni di quel lato
+    this.strisciata = sJ > 0 ? { g: sJ / this.spec.mass / dt / G, lx: sLx / sJ, lz: sLz / sJ } : null;
   }
 
   /**
@@ -504,14 +513,15 @@ export class Car {
     const jm = B.mu * jn;
     jt = jt > jm ? jm : jt < -jm ? -jm : jt;
     const Jx = jn * nx + jt * tx, Jz = jn * nz + jt * tz;
+    this._jn = jn;
     this.setWorldVel(vx + Jx / m, vz + Jz / m);
     this.r = w + (rx * Jz - rz * Jx) / I;
     if (this.r > 5) this.r = 5; else if (this.r < -5) this.r = -5;
     return -vn;
   }
 
-  _barriers() {
-    if (this.track.solSeg) this._barriereVere();
+  _barriers(dt = 1 / 120) {
+    if (this.track.solSeg) this._barriereVere(dt);
     const tr = this.track, p = this.track.project(this.x, this.z, this.hint, this.proj);
     const rel = this.yaw - Math.atan2(tr.tz[p.i], tr.tx[p.i]);
     const half = this.halfW * Math.abs(Math.cos(rel)) + this.halfL * Math.abs(Math.sin(rel));

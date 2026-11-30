@@ -1,5 +1,5 @@
 {
- "descrizione": "percorsi importati da Circuit Studio (tools/importa-cs.py): il menu del gioco li mostra come piste",
+ "descrizione": "percorsi importati da Circuit Studio (tools/importa-cs.py, scelta in tools/cs-piste.json): il menu del gioco li mostra come piste",
  "roncadelle": [
   {
    "id": "roncadelle",

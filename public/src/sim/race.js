@@ -6,13 +6,15 @@
 import { Car, CARS, MODELLI_GUIDA } from './car.js';
 import { AIDriver } from './ai.js';
 import { profiloIA } from './profili.js';
-import { buildRacingLine } from './racingline.js';
+import { buildRacingLine, buildRacingLineAsync } from './racingline.js';
 import { collideCars } from './collide.js';
 import { SURF } from './track.js';
 import { nuoviDanni } from './car.js';
 
 /** pacchetto: quota dei danni meccanici negli urti senza il giocatore (fra IA, IA contro muro) */
 export const DANNI_IA = { auto: 0.35, muro: 0.6 };
+/** strisciata contro il muro (22-11): ritmo del danno alle ruote del lato che tocca, oltre la soglia di spinta (g) */
+export const STRISCIATA = { k: 0.1, soglia: 0.5 };
 
 /** uscite (4 ruote oltre il cordolo, all'esterno) tollerate con solo un avviso, poi +5 s a ogni uscita */
 export const AVVISI_LIMITI = 5;
@@ -56,6 +58,18 @@ function racingLineFor(track, spec, wet = 0) {
   return m[k];
 }
 
+/** 27-11: traiettorie delle auto calcolate prima, a pezzi, mentre la pista si carica dietro il menu (Race le trova pronte).
+ *  pronta = { spec, rl } già calcolata (quella di CARS[0] all'asciutto) */
+export async function preparaLinee(track, specs, wet = 0, pronta = null) {
+  let m = rlCache.get(track);
+  if (!m) rlCache.set(track, (m = {}));
+  if (pronta && !m[`${pronta.spec.id}|0`]) m[`${pronta.spec.id}|0`] = pronta.rl;
+  for (const spec of specs) {
+    const k = `${spec.id}|${wet}`;
+    if (!m[k]) m[k] = await buildRacingLineAsync(track, spec, { muScale: 1 - 0.24 * wet });
+  }
+}
+
 export class Race {
   /**
    * opt: {track, laps, difficulty, grid: 'ultimo'|'caso'|'pole', playerCar (indice CARS) | null (solo IA),
@@ -83,6 +97,14 @@ export class Race {
     this.danniReali = !!opt.danniReali && !opt.timeTrial; // danni meccanici (prestazioni, distruzione); mai nel time trial
     this._pairT = new Map();
     const tr = this.track;
+    // 27-11 (Gabriele): tempi dei settori, in gara e nel time trial. Confini in metri dalla linea del traguardo: quelli del
+    // circuito (pacchetti di Circuit Studio, track.settori) o la pista divisa in tre parti uguali. bestSett = migliori della
+    // sessione fra tutte le auto (in gara) o i tuoi migliori di sempre su questa pista (time trial, opt.settoriRecord)
+    const Lt = tr.length;
+    const conf = (tr.settori && tr.settori.length ? tr.settori.map((x) => tr.wrapS(x - (tr.startS || 0))) : [Lt / 3, (2 * Lt) / 3])
+      .filter((x) => x > 30 && x < Lt - 30).sort((a, b) => a - b);
+    this.confini = conf;
+    this.bestSett = conf.map((_, i) => opt.settoriRecord?.[i] ?? Infinity).concat(opt.settoriRecord?.[conf.length] ?? Infinity);
     // time trial: solo il giocatore, giri illimitati, nessun semaforo, partenza da fermo 200 m prima dell'ultima curva
     // (giro di lancio: si passa il traguardo già lanciati); opt.lancioTT (metri prima del traguardo) la sostituisce
     this.timeTrial = !!opt.timeTrial;
@@ -119,6 +141,8 @@ export class Race {
       car.lapStart = 0;
       car.lapTimes = [];
       car.best = Infinity;
+      // 27-11: settori. sett = tempi del giro in corso, giriSett = un array per ogni giro finito, bestSett = migliori (giri puliti)
+      car.sett = []; car.settStart = 0; car.giriSett = []; car.bestSett = this.confini.map(() => Infinity).concat(Infinity);
       car.finished = false;
       car.finishTime = 0;
       car.slot = slot;
@@ -146,6 +170,29 @@ export class Race {
       this.cars.push(car);
     }
     if (this.timeTrial) { this.phase = 'gara'; this.started = true; this._rec = []; this._recK = 0; }
+  }
+
+  /**
+   * fine del settore n per l'auto: tempo, colore come in F1 (viola = migliore della sessione fra tutte le auto, o nel time
+   * trial il tuo migliore di sempre su questa pista; verde = tuo migliore della sessione; giallo = più lento; grigio = giro
+   * già non valido, non conta per i migliori). Evento solo per il giocatore.
+   */
+  _settore(car, n) {
+    const t = this.time - car.settStart;
+    car.settStart = this.time;
+    const valido = car.lapPulito !== false;
+    const rifViola = this.bestSett[n], rifTuo = car.bestSett[n];
+    let colore = 'grigio';
+    if (valido) {
+      colore = t < rifViola ? 'viola' : t < rifTuo ? 'verde' : 'giallo';
+      if (t < rifTuo) car.bestSett[n] = t;
+      if (t < rifViola) this.bestSett[n] = t;
+    }
+    car.sett.push({ t, colore });
+    if (car === this.player) {
+      const rif = this.timeTrial ? rifViola : rifTuo;   // delta: nel time trial dal tuo migliore di sempre, in gara dal migliore di questa gara
+      this.events.push({ t: 'settore', car, n, tempo: t, colore, valido, delta: Number.isFinite(rif) ? t - rif : null, ultimo: n === this.confini.length });
+    }
   }
 
   progress(car) {
@@ -232,11 +279,18 @@ export class Race {
       if (ds < -tr.length / 2) ds += tr.length;
       car.dist += ds;
       if (this.started && !car.finished) {
+        if (car.lap > 0) {
+          const nel = car.dist - (car.lap - 1) * tr.length;
+          while (car.sett.length < this.confini.length && nel >= this.confini[car.sett.length]) this._settore(car, car.sett.length);
+        }
         const lapsDone = Math.floor(car.dist / tr.length);
         if (car.dist >= 0 && lapsDone + 1 > car.lap) {
           // nuovo giro
           if (car.lap > 0) {
             const lt = this.time - car.lapStart;
+            while (car.sett.length < this.confini.length) this._settore(car, car.sett.length);   // (non dovrebbe servire)
+            this._settore(car, this.confini.length);                                            // ultimo settore = arrivo al traguardo
+            car.giriSett.push(car.sett);
             car.lapTimes.push(lt);
             car.best = Math.min(car.best, lt);
             const valido = car.lapPulito !== false;
@@ -248,6 +302,7 @@ export class Race {
           }
           car.lap = lapsDone + 1;
           car.lapStart = this.time;
+          car.sett = []; car.settStart = this.time;
           car.lapPulito = true;
           if (lapsDone >= this.laps) {
             car.finished = true;
@@ -262,6 +317,7 @@ export class Race {
           }
         }
       }
+      if (this.danniReali && car.strisciata) this._dannoStrisciata(car, car.strisciata, dt);
       for (const im of car.impacts) this.impacts.push(im);
       car.impacts.length = 0;
     }
@@ -361,6 +417,49 @@ export class Race {
         car.distrutta = true; car.ritirato = true; car.tDistrutta = this.time;
         this.events.push({ t: 'distrutta', car, zona });
       }
+    }
+  }
+
+  /** traiettoria e profilo di velocità per l'auto di un giocatore (gas e freno automatici del telefono, fase 2) */
+  lineaPer(car) {
+    const k = `${car.spec.id}|${this.wet}`;
+    if (!this._linee) this._linee = {};
+    return this._linee[k] || (this._linee[k] = racingLineFor(this.track, car.spec, this.wet));
+  }
+
+  /** misura delle prestazioni (fase 2a, ?misura=1): l'auto del giocatore la guida l'IA, come dopo il traguardo */
+  pilotaAutomatico() {
+    const k = this.cars.indexOf(this.player);
+    if (k < 0) return;
+    this.drivers[k] = new AIDriver(this.player, racingLineFor(this.track, this.player.spec, this.wet), { nome: this.player.nome, skill: 0.97, aggr: 0.1 }, 'normale', this.rand);
+  }
+
+  /**
+   * Danno da strisciata (22-11, opzione B per la M240): appoggiata al muro, l'auto si fa spingere in curva dal muro
+   * (alla M240 2,75 g per quasi 3 s, come 3,5 t contro la fiancata). Un urto vero (velocità d'avvicinamento > 1,2 m/s)
+   * passa da _dannoMeccanico; la strisciata continua no, e prima non costava niente. Qui la spinta del muro oltre 0,5 g,
+   * moltiplicata per la velocità, consuma ruote e sospensioni del lato che tocca:
+   *   ritmo = STRISCIATA.k × (g − 0,5) × (v / 30 m/s) al secondo, diviso fra ruota anteriore e posteriore secondo dove tocca.
+   * Una toccata breve (0,2 s a 1,5 g) vale ~2%; la M240 appoggiata ~50-70% sulle ruote del lato muro: l'auto tira da
+   * quella parte e tiene meno. Solo con «Danni: meccanici» (quindi mai nel time trial); fra sole IA attenuato come gli urti.
+   */
+  _dannoStrisciata(car, st, dt) {
+    if (car.distrutta || !car.dmg) return;
+    let r = STRISCIATA.k * Math.max(0, st.g - STRISCIATA.soglia) * (car.speed / 30) * dt;
+    if (car !== this.player) r *= DANNI_IA.muro;
+    if (r <= 0) return;
+    const D = car.dmg, destra = st.lz > 0;
+    const ant = destra ? 1 : 0, post = destra ? 3 : 2;
+    const fa = Math.max(0.2, Math.min(0.8, 0.5 + st.lx / (2 * car.halfL)));    // quota della ruota anteriore
+    const prima = Math.max(D.ruote[ant], D.ruote[post]);
+    D.ruote[ant] = Math.min(1, D.ruote[ant] + r * 2 * fa);
+    D.ruote[post] = Math.min(1, D.ruote[post] + r * 2 * (1 - fa));
+    // avviso a scatti di 0,3 (il HUD mostra «DANNI · FIANCO …» sopra 0,3)
+    const dopo = Math.max(D.ruote[ant], D.ruote[post]);
+    if (Math.floor(dopo / 0.3) > Math.floor(prima / 0.3)) this.events.push({ t: 'danno', car, a: dopo, zona: destra ? 'fianco destro' : 'fianco sinistro', tipo: 'strisciata' });
+    if (D.ruote.filter((x) => x >= 1).length >= 3 && !car.distrutta) {
+      car.distrutta = true; car.ritirato = true; car.tDistrutta = this.time;
+      this.events.push({ t: 'distrutta', car, zona: destra ? 'fianco destro' : 'fianco sinistro' });
     }
   }
 

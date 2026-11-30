@@ -23,10 +23,15 @@ import { tassella } from './tassella.js';
 import { luciNotte, Notte } from '../../../cs/viewer/src/costruttori/notte.js';
 import { starsPoints } from '../textures.js';
 
-const pausa = () => new Promise((r) => setTimeout(r, 0));
+import { cediSeServe } from '../../cedi.js';
+import { alberiLeggeri } from './leggera.js';
+// 27-11: fra un passo e l'altro un fotogramma vero (prima setTimeout 0: il browser spesso non disegnava, vetrina ferma)
+const pausa = cediSeServe;
 
 /** costruisce il mondo della versione v; avanza(frazione, testo) per la barra di caricamento */
-export async function costruisciMondo(dati, v, avanza = () => {}) {
+export async function costruisciMondo(dati, v, avanza = () => {}, { leggera = false } = {}) {
+  // 27-11: città leggera (Telefono e Bassa): maglia più larga, dettagli dei palazzi solo vicino alla pista, alberi semplici
+  const L2 = leggera ? 2 : 1;
   const { circuito, terreno, contesto, comune, versioni } = dati;
   const V = versioni[v], lv = V.livelli;
   const g = new THREE.Group(); g.name = 'mondo';
@@ -34,18 +39,17 @@ export async function costruisciMondo(dati, v, avanza = () => {}) {
   const ombra = (o, cast = true, rec = true) => { o.traverse((m) => { if (m.isMesh) { m.castShadow = cast; m.receiveShadow = rec; } }); return o; };
   const add = (o, cast = false) => { g.add(ombra(o, cast, true)); return o; };
   const passi = [
-    ['terreno', () => add(terrenoMesh(terreno))],
-    ['verde', () => add(superficie(contesto.verde, { terreno, colore: SUPERFICI.verde, scarto: 0.02, nome: 'Verde', passo: 10, lato: 10 }))],
-    ['campi', () => add(superficie(contesto.campi, { terreno, colore: SUPERFICI.campo, scarto: 0.03, nome: 'Campi sportivi' }))],
-    ['parcheggi', () => add(superficie(contesto.parcheggi, { terreno, colore: SUPERFICI.parcheggio, scarto: 0.035, nome: 'Parcheggi' }))],
-    ['edifici', () => {
-      const LM = landmarkDettagliati(circuito, contesto, terreno);           // landmark descritti al posto dei volumi semplici
-      add(LM.gruppo, true);
-      add(edificiCitta(contesto.edifici.filter((e) => !LM.ids.has(e.landmark)), { asse: circuito.asse.punti, nucleo: nucleoStorico(circuito) }), true);
-      add(campiSportivi(contesto.campi, terreno), true);
-    }],
+    ['terreno', () => add(terrenoMesh(terreno, leggera ? { salto: 2 } : {}))],
+    ['verde', () => add(superficie(contesto.verde, { terreno, colore: SUPERFICI.verde, scarto: 0.02, nome: 'Verde', passo: 10, lato: 10 * L2 }))],
+    ['campi', () => add(superficie(contesto.campi, { terreno, colore: SUPERFICI.campo, scarto: 0.03, nome: 'Campi sportivi', lato: 6 * L2 }))],
+    ['parcheggi', () => add(superficie(contesto.parcheggi, { terreno, colore: SUPERFICI.parcheggio, scarto: 0.035, nome: 'Parcheggi', lato: 6 * L2 }))],
+    // 27-11: in tre passi (landmark, palazzi, campi) invece di uno: fra l'uno e l'altro il menu disegna
+    ['edifici', () => { g.userData._LM = landmarkDettagliati(circuito, contesto, terreno); add(g.userData._LM.gruppo, true); }],   // landmark descritti al posto dei volumi semplici
+    ['palazzi', () => { const LM = g.userData._LM; delete g.userData._LM;
+      add(edificiCitta(contesto.edifici.filter((e) => !LM.ids.has(e.landmark)), { asse: circuito.asse.punti, nucleo: nucleoStorico(circuito), ...(leggera ? { vicino: 60 } : {}) }), true); }],
+    ['impianti sportivi', () => add(campiSportivi(contesto.campi, terreno), true)],
     ['pensiline', () => { const DS = distributori(circuito, contesto, terreno, versioni); add(DS.gruppo, true); add(volumi((contesto.pensiline || []).filter((p) => !DS.usate.has(p)), { nome: 'Pensiline' }), true); }],
-    ['alberi', () => add(alberi(contesto.alberi, { terreno, nome: 'Alberi', escludi: (f) => f & (v === 'A' ? 1 : 2) }), true)],
+    ['alberi', () => { const A = add(alberi(contesto.alberi, { terreno, nome: 'Alberi', escludi: (f) => f & (v === 'A' ? 1 : 2) }), true); if (leggera) g.userData.alberiLeggeri = alberiLeggeri(A); }],
   ];
   const alza = rialzo(circuito, V.bordi_pista, terreno);
   passi.push(
@@ -57,14 +61,14 @@ export async function costruisciMondo(dati, v, avanza = () => {}) {
       if (lv.ciclabile?.poligoni?.length) add(cordoliCiclabile(lv.ciclabile, { terreno }), true);
       if (lv.pavimenti?.poligoni?.length) add(pavimentoTexture(lv.pavimenti, { terreno, alza }));
     }],
-    ['strade', () => add(superficie(lv.strade.poligoni, { terreno, colore: SUPERFICI.asfalto_strada, scarto: 0.05, nome: 'Strade', passo: 8, lato: 8 }))],
+    ['strade', () => add(superficie(lv.strade.poligoni, { terreno, colore: SUPERFICI.asfalto_strada, scarto: 0.05, nome: 'Strade', passo: 8, lato: 8 * L2 }))],
     ['marciapiedi', () => add(rilievo(lv.marciapiedi.poligoni, { terreno, colore: SUPERFICI.marciapiede, altezza: 0.15, nome: 'Marciapiedi' }))],
-    ['pista', () => add(superficie(lv.pista.poligoni, { terreno, colore: SUPERFICI.asfalto_pista, scarto: 0.08, nome: 'Pista', alza }))],   // la gommatura è una texture (asfalto.js), non serve una mesh fitta
+    ['pista', () => add(superficie(lv.pista.poligoni, { terreno, colore: SUPERFICI.asfalto_pista, scarto: 0.08, nome: 'Pista', alza, lato: 6 * L2 }))],   // la gommatura è una texture (asfalto.js), non serve una mesh fitta
     ['ponte', () => add(nastro3d(lv.ponte, { terreno, nome: 'Cavalcavia' }), true)],
     ['fughe', () => {
-      if (lv.fuga_asfalto) add(superficie(lv.fuga_asfalto.poligoni, { terreno, colore: SUPERFICI.asfalto_fuga, scarto: 0.07, nome: 'Fuga asfalto', alza }));
-      if (lv.fuga_erba) add(superficie(lv.fuga_erba.poligoni, { terreno, colore: SUPERFICI.erba_fuga, scarto: 0.07, nome: 'Fuga erba', alza }));
-      if (lv.fuga_ghiaia?.poligoni.length) add(superficie(lv.fuga_ghiaia.poligoni, { terreno, colore: SUPERFICI.ghiaia_fuga, scarto: 0.075, nome: 'Fuga ghiaia', alza }));
+      if (lv.fuga_asfalto) add(superficie(lv.fuga_asfalto.poligoni, { terreno, colore: SUPERFICI.asfalto_fuga, scarto: 0.07, nome: 'Fuga asfalto', alza, lato: 6 * L2 }));
+      if (lv.fuga_erba) add(superficie(lv.fuga_erba.poligoni, { terreno, colore: SUPERFICI.erba_fuga, scarto: 0.07, nome: 'Fuga erba', alza, lato: 6 * L2 }));
+      if (lv.fuga_ghiaia?.poligoni.length) add(superficie(lv.fuga_ghiaia.poligoni, { terreno, colore: SUPERFICI.ghiaia_fuga, scarto: 0.075, nome: 'Fuga ghiaia', alza, lato: 6 * L2 }));
     }],
     ['cordoli', () => {
       if (lv.cordoli) add(superficie(lv.cordoli.poligoni, { terreno, colore: (p) => SEGNI[p.colore], scarto: 0.12, nome: 'Cordoli', passo: 1e9, lato: 0, alza }));
@@ -92,7 +96,7 @@ export async function costruisciMondo(dati, v, avanza = () => {}) {
     }],
     // rev. 14: maxischermi e pannelli pubblicitari messi nell'editor (solo da vedere, niente collisioni)
     ['arredi', () => { if (lv.arredi?.elementi?.length) add(arredi(lv.arredi.elementi, terreno, { asse: circuito.asse.punti }), true); }],
-    ['pubblico', () => { if (lv.pubblico) { const P = pubblico(lv.pubblico, terreno, { maxPersone: Infinity, blocco: 50, asse: circuito.asse.punti }); P.visible = false; g.userData.pubblico = P; add(P, true);
+    ['pubblico', () => { if (lv.pubblico) { const P = pubblico(lv.pubblico, terreno, { maxPersone: Infinity, blocco: +(new URLSearchParams(globalThis.location?.search || '').get('bloccoPersone') || 25), asse: circuito.asse.punti }); P.visible = false; g.userData.pubblico = P; add(P, true);
       P.traverse((m) => { if (m.userData.semplice || m.userData.lontana) m.castShadow = false; }); } }],   // rev. 15 ter: tutte le persone, a riquadri di 50 m (main.js accende solo quelli vicini)
     ['traguardo', () => add(superficie(lv.traguardo.poligoni, { terreno, colore: (p) => SEGNI[p.colore], scarto: 0.11, nome: 'Traguardo', passo: 1e9, lato: 0, alza }))],
   );
@@ -105,11 +109,13 @@ export async function costruisciMondo(dati, v, avanza = () => {}) {
   const N = new Notte(luciNotte(dati, v, { lampioni: g.userData.lampioni }), terreno, { nLuci: 6 }); g.add(N.g); g.userData.notte = N;
   // 21-11: lampade dei lampioni più piccole (1,6 m in cs/viewer, che è una copia: qui senza toccarla), come i fari
   N.g.traverse((o) => { if (o.isPoints && o.name === 'Lampade') o.material.size = 0.6; });
+  await pausa();
   applicaAsfalto(g);                     // rev. 9: asfalto e vernice PBR con texture e riflessi (asfalto.js)
   // 11-11 (prestazioni): le mesh grandi quanto la città divise in riquadri, così le parti fuori inquadratura non si disegnano
   // (tassella.js; ?tasselli=0 per confrontare senza, ?tasselli=<lato mesh>,<lato istanze> in metri per provare altre misure)
   const T = new URLSearchParams(globalThis.location?.search || '').get('tasselli');
-  if (T !== '0') { const [a, b, c] = (T || '').split(',').map(Number); g.userData.tasselli = tassella(g, T ? { lato: a || 1e9, latoIstanze: b || a || 1e9, minTri: c || undefined } : {}); }
+  await pausa();
+  if (T !== '0') { const [a, b, c] = (T || '').split(',').map(Number); g.userData.tasselli = await tassella(g, T ? { lato: a || 1e9, latoIstanze: b || a || 1e9, minTri: c || undefined } : leggera ? { lato: 600, latoIstanze: 800, minTri: 30000 } : {}); }   // leggera: riquadri più grandi = meno chiamate (misurato 27-11: 440 → 355 chiamate, triangoli comunque −40%)
   g.updateMatrixWorld(true);
   return g;
 }
@@ -160,12 +166,23 @@ export class Cielo {
     this.sole = new THREE.DirectionalLight(0xfff2dd, 2.4);
     this.dir = new THREE.Vector3(-0.45, 1, 0.6).normalize();          // da sud-ovest, alto (y in alto, z sud)
     const S = this.sole.shadow;
-    S.mapSize.set(2048, 2048); S.bias = -0.0004; S.normalBias = 0.04;
+    // 24-11 (Gabriele: «le ombre sotto le macchine a volte sembrano che stiano fluttuando»): il bias è in unità della
+    // profondità della camera delle ombre (600 m), quindi -0,0004 = 24 cm: quello che stava entro 24 cm dall'asfalto
+    // (fondo delle auto, 10-15 cm da terra) non faceva ombra e fra paraurti e ombra restava una striscia di sole.
+    // -0,0001 = 6 cm: l'ombra parte da sotto l'auto; niente righe (acne) né a mezzogiorno né al tramonto.
+    S.mapSize.set(2048, 2048); S.bias = -0.0001; S.normalBias = 0.04;
     Object.assign(S.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 600 });
     this.sole.castShadow = true;
     scene.add(this.emi, this.sole, this.sole.target);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  }
+  /** 27-11: k > 0 = cupola rimpicciolita di k che segue la camera (vista corta della città leggera); 0 = ferma, intera */
+  vicino(k) {
+    const C = this.cupola;
+    C.scale.setScalar(k || 1);
+    C.onBeforeRender = k ? (r, s, cam) => { C.position.copy(cam.position); C.updateMatrixWorld(); } : () => {};
+    if (!k) { C.position.set(0, 0, 0); C.updateMatrixWorld(); }
   }
   /** ora del giorno e meteo: direzione e colore del sole, cielo, nebbia, pioggia */
   imposta(ora = 'giorno', meteo = 'sereno') {
@@ -199,7 +216,12 @@ export class Cielo {
     if (this.pioggia) this.pioggia.linee.visible = !!M.pioggia;
   }
   update(dt, cam) {
-    if (this.stelle.visible) { this.stelle.position.copy(cam.position); this.luna.position.copy(this.dir).multiplyScalar(2800).add(cam.position); }
+    if (this.stelle.visible) {
+      // 27-11: con la vista corta (città leggera) stelle e luna più vicine e più piccole, stessa grandezza apparente
+      const k = Math.min(1, (cam.far * 0.85) / 3000);
+      this.stelle.scale.setScalar(k); this.luna.scale.setScalar(k);
+      this.stelle.position.copy(cam.position); this.luna.position.copy(this.dir).multiplyScalar(2800 * k).add(cam.position);
+    }
     if (this.pioggia && this.pioggia.linee.visible) this.pioggia.update(dt, cam);
   }
 

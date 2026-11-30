@@ -9,11 +9,22 @@
 // accanto al tempo (chiave v4: le classifiche v3 tastiera e controller unite); al posto delle 3 iniziali da cabinato un nome
 // di sole lettere, al massimo 8, scritto nella casella. Le chiavi vecchie (v2, v3) restano nel browser come copia.
 
+import { verificaNome, vietatoSubito, caricaLista } from './nomi.js';
+
 const KEY = 'cubo-corse-record-v4', KEY_V3 = 'cubo-corse-record-v3', KEY_V2 = 'cubo-corse-record-v2', KEY_V1 = 'cubo-corse-record-v1';
 const MAX_BOARD = 10, MAX_STORICO = 50, MAX_NOME = 8;
 export const MODI = { arcade: 'Arcade', realistica: 'Realistica' };
 export const MODALITA = { gara: 'Gara', tempo: 'Time trial' };
-export const COMANDI = { tastiera: 'Tastiera', controller: 'Controller' };
+// 22-11 (fase 1): il telefono nella stessa classifica col suo simbolo. 23-11 (Gabriele): un solo simbolo «Telefono»,
+// qualunque sia il comando (tasti, leva o inclinazione per lo sterzo, tasti o cursore per i pedali). «touch» e
+// «inclinazione» sono i nomi dei record fatti prima del 23-11 sulla copia di prova: si mostrano come telefono.
+export const COMANDI = { tastiera: 'Tastiera', controller: 'Controller', telefono: 'Telefono', touch: 'Telefono', inclinazione: 'Telefono' };
+const ALIAS = { touch: 'telefono', inclinazione: 'telefono' };
+export const comandoNorm = (c) => ALIAS[c] || c;
+/** giro fatto con più comandi: prende il simbolo del più aiutato fra quelli usati (il telefono per primo: se l'hai usato si
+ *  vede; poi la tastiera, con la rampa dello sterzo e il tetto in velocità; il controller è il meno aiutato) */
+export const PIU_AIUTATO = ['telefono', 'tastiera', 'controller'];
+export const comandoDelGiro = (usati) => PIU_AIUTATO.find((c) => [...usati].some((u) => comandoNorm(u) === c)) || 'tastiera';
 /** categoria di un record: la modalità (tastiera e controller insieme dal 21-11) */
 export const categoria = (modo) => (modo === 'tempo' ? 'tempo' : 'gara');
 export const nomeCategoria = (cat) => MODALITA[cat] || cat;
@@ -21,8 +32,9 @@ export const nomeCategoria = (cat) => MODALITA[cat] || cat;
 const ICONE = {
   tastiera: '<svg viewBox="0 0 24 16" width="20" height="13" aria-hidden="true"><rect x="1" y="1" width="22" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 5h2M9 5h2M13 5h2M17 5h2M5 8.5h2M9 8.5h2M13 8.5h2M17 8.5h2M7 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   controller: '<svg viewBox="0 0 24 16" width="20" height="13" aria-hidden="true"><path d="M7 2h10c3 0 5 2.5 5.6 6.5.5 3.4-.6 5.5-2.4 5.5-1.5 0-2.4-1.3-3.4-2.8H7.2C6.2 12.7 5.3 14 3.8 14 2 14 .9 11.9 1.4 8.5 2 4.5 4 2 7 2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M6.5 6v4M4.5 8h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="16.5" cy="6.8" r="1.1" fill="currentColor"/><circle cx="18.8" cy="9.2" r="1.1" fill="currentColor"/></svg>',
+  telefono: '<svg viewBox="0 0 24 16" width="20" height="13" aria-hidden="true"><rect x="2" y="2.5" width="20" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M19 6.2v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="5" cy="8" r=".9" fill="currentColor"/></svg>',
 };
-export const iconaComando = (c) => (ICONE[c] ? `<span class="ic-com" title="${COMANDI[c]}">${ICONE[c]}</span>` : '');
+export const iconaComando = (c) => { c = comandoNorm(c); return ICONE[c] ? `<span class="ic-com" title="${COMANDI[c]}">${ICONE[c]}</span>` : ''; };
 
 function migraV1() {
   try {
@@ -110,7 +122,7 @@ export function storico() {
 /** ultimo nome usato (vuoto se era ancora quello di prova «AAA» delle iniziali) */
 export function ultimoNome() {
   const n = load().ultimoNome || '';
-  return n === 'AAA' ? '' : n;
+  return n === 'AAA' ? '' : pulisciNome(n);
 }
 
 const fmt = (t) => {
@@ -126,7 +138,7 @@ export function htmlBoard(b, evidenzia = -1, righe = MAX_BOARD) {
   if (!b.length) return '<p class="rec-vuoto">Ancora nessun record. Il primo giro pulito è tuo.</p>';
   const ord = ['1°', '2°', '3°', '4°', '5°', '6°', '7°', '8°', '9°', '10°'];
   return `<table class="rec-tab">${b.slice(0, righe).map((r, i) => `<tr class="${i === evidenzia ? 'nuovo' : ''}${i === 0 ? ' primo' : ''}">
-    <td class="r">${ord[i]}</td><td class="n">${esc(r.nome)}</td><td class="t">${fmt(r.tempo)}</td><td class="c">${iconaComando(r.comando)}</td>
+    <td class="r">${ord[i]}</td><td class="n">${esc(String(r.nome || '').toLocaleLowerCase('it'))}</td><td class="t">${fmt(r.tempo)}</td><td class="c">${iconaComando(r.comando)}</td>
     <td class="a">${esc(r.auto || '')}</td><td class="m" title="${esc(r.meteo || '')}">${METEO_ICONA[r.meteo] || ''}</td><td class="d" title="${esc(r.gioco ? `Cubo Corse ${r.gioco}` : 'prima della 1.0')}">${esc((r.data || '').slice(0, 10))}</td></tr>`).join('')}</table>`;
 }
 
@@ -138,27 +150,81 @@ export function htmlStorico(lista, nomiPiste) {
     <td>${fmt(g.best)}${g.bestValido === false ? ' <span class="pen" title="nessun giro pulito">*</span>' : ''}</td><td>${esc(g.auto)}</td></tr>`).join('')}</table>`;
 }
 
-/** solo lettere (anche accentate), al massimo 8 */
-export const pulisciNome = (t) => String(t || '').replace(/[^\p{L}]/gu, '').slice(0, MAX_NOME);
+/** solo lettere (anche accentate), al massimo 8, sempre minuscole (27-11, Gabriele: Rossi = rossi = ROSSI, si scrive rossi) */
+export const pulisciNome = (t) => String(t || '').replace(/[^\p{L}]/gu, '').toLocaleLowerCase('it').slice(0, MAX_NOME);
 
 /**
  * 21-11 sera (Gabriele): il nome del record, sole lettere (niente numeri), al massimo 8, in una casella di testo; Invio o
  * OK conferma. Al posto dell'inserimento da cabinato a 3 lettere. Col controller si conferma il nome già scritto (l'ultimo
  * usato). Ritorna una Promise con il nome; vuoto → «Pilota».
+ * 22-11 (fase 1, corretto la sera su richiesta di Gabriele): il controllo del nome si fa MENTRE si scrive e il risultato
+ * compare sotto la casella. Nome vietato → «Questo nome non si può usare…» e OK non lo accetta. Nome già usato da un altro
+ * giocatore nella classifica mondiale → solo avviso sotto, e OK lo salva al primo clic (mai due clic).
+ * Uscendo dai risultati senza OK, un nome vietato diventa «Pilota».
  */
 export function chiediNome(el, titolo, nome = '') {
+  caricaLista();
   return new Promise((resolve) => {
     el.innerHTML = `<div class="arcade"><div class="arc-tit">${titolo}</div>
-      <label class="nome-rec"><span>Il tuo nome</span><input type="text" maxlength="${MAX_NOME}" autocomplete="nickname" spellcheck="false" value="${esc(pulisciNome(nome))}" placeholder="Pilota"></label>
-      <div class="arc-aiuto">solo lettere, al massimo ${MAX_NOME} · <b>Invio</b> per confermare</div>
+      <label class="nome-rec"><span>Il tuo nome</span><input type="text" maxlength="${MAX_NOME}" autocomplete="nickname" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(pulisciNome(nome))}" placeholder="pilota"></label>
+      <div class="arc-aiuto">solo lettere minuscole, al massimo ${MAX_NOME} · <b>Invio</b> per confermare</div>
+      <div class="arc-avviso" role="status" hidden></div>
       <button class="go arc-ok">OK</button></div>`;
-    const inp = el.querySelector('input'), ok = el.querySelector('.arc-ok');
-    let fatto = false;
-    inp.oninput = () => { const v = pulisciNome(inp.value); if (v !== inp.value) inp.value = v; };
-    const fine = () => { if (fatto) return; fatto = true; inp.disabled = true; delete el._confermaNome; resolve(pulisciNome(inp.value) || 'Pilota'); };
-    el._confermaNome = fine;          // uscendo dai risultati senza OK il record si salva lo stesso (main.js)
+    const inp = el.querySelector('input'), ok = el.querySelector('.arc-ok'), avviso = el.querySelector('.arc-avviso');
+    let fatto = false, giro = 0;
+    const MSG_VIETATO = 'Questo nome non si può usare, scegline un altro.';
+    const mostra = (testo, tipo) => { avviso.textContent = testo; avviso.className = `arc-avviso ${tipo}`; avviso.hidden = !testo; };
+    // controllo mentre si scrive (con una piccola attesa, per non chiedere al server a ogni lettera); conta solo l'ultimo
+    const controlla = async () => {
+      const g = ++giro, n = pulisciNome(inp.value);
+      if (!n) { mostra('', ''); return; }
+      const { vietato, usato } = await verificaNome(n);
+      if (g !== giro || fatto) return;
+      if (vietato) mostra(MSG_VIETATO, 'no');
+      else if (usato) mostra(`C'è già un «${n}» in classifica: se vuoi, scegline un altro.`, 'attenzione');
+      else mostra('', '');
+    };
+    let attesa = 0;
+    inp.oninput = () => { const v = pulisciNome(inp.value); if (v !== inp.value) inp.value = v; clearTimeout(attesa); attesa = setTimeout(controlla, 350); };
+    const chiudi = (n) => { if (fatto) return; fatto = true; clearTimeout(attesa); inp.disabled = true; ok.disabled = true; delete el._confermaNome; resolve(n); };
+    // OK: un clic solo. Blocca soltanto un nome vietato (il filtro è locale, la risposta è immediata); un nome già usato si salva
+    const fine = async () => {
+      if (fatto) return;
+      const n = pulisciNome(inp.value) || 'pilota';
+      await caricaLista();
+      if (fatto) return;
+      if (vietatoSubito(n)) { giro++; mostra(MSG_VIETATO, 'no'); inp.focus(); inp.select(); return; }
+      chiudi(n);
+    };
+    controlla();          // anche il nome già scritto (l'ultimo usato) si controlla subito
+    // uscendo dai risultati senza OK il record si salva lo stesso (main.js); un nome vietato diventa «Pilota»
+    el._confermaNome = () => { const n = pulisciNome(inp.value) || 'pilota'; chiudi(vietatoSubito(n) ? 'pilota' : n); };
     inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); fine(); } };
     ok.onclick = fine;
     setTimeout(() => { inp.focus(); inp.select(); }, 50);
   });
 }
+
+// ------------------------------------------------------------------ settori (27-11)
+// Migliori di sempre per settore, per pista e versione (pistaRecord), solo dal time trial: servono al viola nel time trial.
+const KEY_SETT = 'cubo-corse-settori-v1';
+export function settoriRecord(pk) {
+  try { const a = (JSON.parse(localStorage.getItem(KEY_SETT) || '{}') || {})[pk]; return Array.isArray(a) ? a.map((x) => (x == null ? Infinity : x)) : null; } catch { return null; }
+}
+export function salvaSettoriRecord(pk, migliori) {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY_SETT) || '{}') || {};
+    d[pk] = migliori.map((x) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : null));
+    localStorage.setItem(KEY_SETT, JSON.stringify(d));
+  } catch { /* storage pieno o bloccato */ }
+}
+/** tempo di settore (s.mmm, oltre il minuto m:ss.mmm) */
+export const fmtSett = (t) => (!Number.isFinite(t) ? '—' : t >= 60 ? fmt(t) : t.toFixed(3));
+/** migliori per colonna fra i giri (solo settori validi) */
+export const miglioriSettori = (giri, n) => Array.from({ length: n }, (_, i) => Math.min(...giri.map((g) => (g?.[i] && g[i].colore !== 'grigio' ? g[i].t : Infinity))));
+/** celle dei settori di un giro nei risultati: viola il migliore della colonna, grigio i settori di giri non validi */
+export const celleSettori = (sett, n, migliori) => Array.from({ length: n }, (_, i) => {
+  const s = sett?.[i];
+  const c = !s ? '' : s.colore === 'grigio' ? 'grigio' : s.t === migliori?.[i] ? 'viola' : '';
+  return `<td class="sett ${c}">${s ? fmtSett(s.t) : '—'}</td>`;
+}).join('');

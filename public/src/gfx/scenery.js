@@ -1,8 +1,10 @@
 // Scenario dei tre circuiti: posiziona i modelli voxel (props.js) attorno alla pista.
+import { cediSeServe } from '../cedi.js';
 import * as THREE from 'three';
 import { meshGrid, voxelMaterials, MAT, VoxelGrid } from './voxel.js';
 import { Crowd } from './crowd.js';
 import { fbm } from './trackmesh.js';
+import { unisciGruppi } from './lontana.js';
 
 function mulberry(a) {
   return function () {
@@ -15,9 +17,18 @@ function mulberry(a) {
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 /** geometria (con gruppi per materiale) da un risultato di props */
+const RES_DI = new WeakMap();   // geometria → risultato di props, per farne la versione da lontano (Batcher)
 function geoOf(res) {
-  if (!res.geo) res.geo = meshGrid(res.grid, { scale: res.scale, origin: res.origin });
+  if (!res.geo) { res.geo = meshGrid(res.grid, { scale: res.scale, origin: res.origin }); RES_DI.set(res.geo, res); }
   return res.geo;
+}
+/** la stessa geometria senza l'ombreggiatura degli angoli (AO per vertice): metà dei triangoli (palazzi di Porto: 3.170 → 1.610
+ *  in media), perché le facce con AO diverso non si possono unire. Da lontano l'AO è largo meno di un pixel */
+function geoLontano(geo) {
+  const res = RES_DI.get(geo);
+  if (!res) return geo;
+  if (!res.geoL) res.geoL = meshGrid(res.grid, { scale: res.scale, origin: res.origin, ao: false });
+  return res.geoL;
 }
 
 /** spazio libero della pista in costruzione (Clearance di trackmesh), usato da Batcher e instanced() */
@@ -28,78 +39,133 @@ const _gm = new THREE.Matrix4();
 const TILE = 240;
 const tileKey = (x, z, size = TILE) => Math.floor(x / size) + ',' + Math.floor(z / size);
 
+// palazzi da lontano (23-11, Gabriele: «vai anche con i palazzi di Porto»): qualità con `palazziLontani` (Telefono) = oltre
+// quei metri dal riquadro la sua copia senza AO. ?palazzi=0 = mai, ?palazzi=<m> = altra distanza (per i confronti)
+const QP = new URLSearchParams(globalThis.location?.search || '').get('palazzi');
+
+/** un insieme di vertici e indici per materiale */
+const nuovoSecchio = () => ({ pos: [], nor: [], col: [], idx: [], nv: 0 });
+
 /**
  * Unisce tante geometrie voxel (con gruppi per materiale) in poche mesh, una per riquadro di TILE metri,
  * ciascuna con un gruppo per materiale. Una mesh unica per tutta la pista verrebbe disegnata sempre per intero.
+ * 23-11: geometria con indice (i quad hanno 4 vertici, non 6: un terzo di memoria in meno), materiali equivalenti in un
+ * gruppo solo (a Telefono e Bassa quasi tutti: meno chiamate) e, se `distLontana` è finita, anche la copia da lontano del
+ * riquadro (geoLontano) con lo scambio per distanza (RiquadroLontano).
  */
 class Batcher {
-  constructor() {
+  constructor(distLontana = Infinity) {
     this.tiles = new Map();
     this.v = new THREE.Vector3();
     this.n = new THREE.Vector3();
     this.nm = new THREE.Matrix3();
     this.count = 0;
+    this.distLontana = distLontana;
+    // con la copia da lontano riquadri più piccoli: il riquadro dove si guida, sempre completo, pesa meno
+    this.lato = Number.isFinite(distLontana) ? (+new URLSearchParams(globalThis.location?.search || '').get('lato') || 120) : TILE;
   }
   _tile(key) {
     let t = this.tiles.get(key);
     if (!t) {
-      t = [];
-      for (let m = 0; m < 9; m++) t.push({ pos: [], nor: [], col: [] });
+      t = { vicino: [], lontano: Number.isFinite(this.distLontana) ? [] : null };
+      for (let m = 0; m < 9; m++) { t.vicino.push(nuovoSecchio()); t.lontano?.push(nuovoSecchio()); }
       this.tiles.set(key, t);
     }
     return t;
   }
+  _copia(geo, matrix, per) {
+    const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array, I = geo.index.array;
+    const remap = new Int32Array(geo.attributes.position.count);
+    for (const g of geo.groups) {
+      const out = per[g.materialIndex];
+      remap.fill(-1);
+      for (let k = g.start; k < g.start + g.count; k++) {
+        const i = I[k];
+        if (remap[i] < 0) {
+          remap[i] = out.nv++;
+          this.v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(matrix);
+          this.n.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]).applyMatrix3(this.nm).normalize();
+          out.pos.push(this.v.x, this.v.y, this.v.z);
+          out.nor.push(this.n.x, this.n.y, this.n.z);
+          out.col.push(C[i * 3], C[i * 3 + 1], C[i * 3 + 2]);
+        }
+        out.idx.push(remap[i]);
+      }
+    }
+  }
   /** aggiunge l'oggetto se non ingombra la pista; ritorna false se scartato */
   add(geo, matrix, guard = true) {
     if (guard && CLEAR && CLEAR.blocksGeo(geo, matrix)) { CLEAR.rejected++; return false; }
-    const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array, I = geo.index.array;
     this.nm.getNormalMatrix(matrix);
-    const per = this._tile(tileKey(matrix.elements[12], matrix.elements[14]));
-    for (const g of geo.groups) {
-      const out = per[g.materialIndex];
-      for (let k = g.start; k < g.start + g.count; k++) {
-        const i = I[k];
-        this.v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(matrix);
-        this.n.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]).applyMatrix3(this.nm).normalize();
-        out.pos.push(this.v.x, this.v.y, this.v.z);
-        out.nor.push(this.n.x, this.n.y, this.n.z);
-        out.col.push(C[i * 3], C[i * 3 + 1], C[i * 3 + 2]);
-      }
-    }
+    const t = this._tile(tileKey(matrix.elements[12], matrix.elements[14], this.lato));
+    this._copia(geo, matrix, t.vicino);
+    if (t.lontano) this._copia(geoLontano(geo), matrix, t.lontano);
     this.count++;
     return true;
   }
+  /** una mesh dai secchi di un riquadro (null se vuota) */
+  _mesh(per, castShadow) {
+    let nv = 0, ni = 0;
+    for (const p of per) { nv += p.nv; ni += p.idx.length; }
+    if (!ni) return null;
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
+    const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    let geo = new THREE.BufferGeometry(), vo = 0, io = 0;
+    per.forEach((p, m) => {
+      if (!p.idx.length) return;
+      pos.set(p.pos, vo * 3); nor.set(p.nor, vo * 3); col.set(p.col, vo * 3);
+      for (let k = 0; k < p.idx.length; k++) idx[io + k] = p.idx[k] + vo;
+      geo.addGroup(io, p.idx.length, m);
+      vo += p.nv; io += p.idx.length;
+    });
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    const mats = voxelMaterials().list;
+    const unita = unisciGruppi(geo, mats);   // materiali equivalenti (lontana.js): stessa immagine, meno chiamate
+    if (unita) { geo.index = null; geo.dispose(); geo = unita; }
+    geo.computeBoundingSphere();
+    geo.computeBoundingBox();
+    const mesh = new THREE.Mesh(geo, mats);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = true;
+    mesh.name = 'edifici-uniti';
+    return mesh;
+  }
   build(castShadow = true) {
     const out = new THREE.Group();
-    for (const per of this.tiles.values()) {
-      let total = 0;
-      for (const p of per) total += p.pos.length;
-      if (!total) continue;
-      const pos = new Float32Array(total), nor = new Float32Array(total), col = new Float32Array(total);
-      const geo = new THREE.BufferGeometry();
-      let o = 0;
-      per.forEach((p, m) => {
-        if (!p.pos.length) return;
-        pos.set(p.pos, o); nor.set(p.nor, o); col.set(p.col, o);
-        geo.addGroup(o / 3, p.pos.length / 3, m);
-        o += p.pos.length;
-      });
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, voxelMaterials().list);
-      mesh.castShadow = castShadow;
-      mesh.receiveShadow = true;
-      mesh.name = 'edifici-uniti';
-      out.add(mesh);
+    for (const t of this.tiles.values()) {
+      const vicino = this._mesh(t.vicino, castShadow);
+      if (!vicino) continue;
+      const lontano = t.lontano && this._mesh(t.lontano, castShadow);
+      if (!lontano) { out.add(vicino); continue; }
+      lontano.name = 'edifici-uniti-lontani';
+      out.add(new RiquadroLontano(vicino, lontano, this.distLontana));
     }
     this.tiles.clear();
     return out.children.length ? out : null;
   }
 }
 
-/** divide una lista di oggetti {x,z,…} per riquadro */
+/** sceglie a ogni disegno la mesh vicina o quella da lontano di un riquadro, dalla distanza della telecamera dalla scatola
+ *  del riquadro (non dal centro: i riquadri sono larghi 240 m) */
+class RiquadroLontano extends THREE.Object3D {
+  constructor(vicino, lontano, dist) {
+    super();
+    this.isLOD = true; this.autoUpdate = true; this.dist = dist; this.name = 'edifici-riquadro';
+    this.vicino = vicino; this.lontano = lontano; lontano.visible = false;
+    this.box = vicino.geometry.boundingBox.clone().union(lontano.geometry.boundingBox);
+    this._c = new THREE.Vector3(); this._b = new THREE.Box3();
+    this.add(vicino, lontano);
+  }
+  update(camera) {
+    const b = this._b.copy(this.box).applyMatrix4(this.matrixWorld);
+    const lon = b.distanceToPoint(this._c.setFromMatrixPosition(camera.matrixWorld)) > this.dist;
+    this.vicino.visible = !lon; this.lontano.visible = lon;
+  }
+}
+
 function byTile(list, size = TILE) {
   const m = new Map();
   for (const t of list) {
@@ -116,6 +182,7 @@ function byTile(list, size = TILE) {
  * d'ingombro piccola e viene scartata quando è fuori inquadratura o fuori dal cono d'ombra).
  * t.c (THREE.Color, facoltativo) = colore per istanza.
  */
+const UNITE = new WeakMap();   // geometria voxel → (materiali → copia coi gruppi equivalenti uniti, null = niente da unire)
 function instanced(geo, mats, list, castShadow = true, opts = {}) {
   const o = new THREE.Object3D();
   if (CLEAR && opts.guard !== false) {
@@ -127,6 +194,14 @@ function instanced(geo, mats, list, castShadow = true, opts = {}) {
     });
   }
   if (!list.length) return null;
+  // 23-11 (alberi di Monza): materiali equivalenti uniti in un gruppo solo (lontana.js unisciGruppi). Alla qualità Telefono e
+  // Bassa tronco e chioma hanno la stessa luce: ogni albero vicino passa da 2 chiamate a 1, stessa immagine
+  if (Array.isArray(mats) && geo.groups.length > 1) {
+    let perMat = UNITE.get(geo);
+    if (!perMat) UNITE.set(geo, (perMat = new Map()));   // per serie di materiali: cambiando qualità le serie cambiano
+    if (!perMat.has(mats)) perMat.set(mats, unisciGruppi(geo, mats));
+    geo = perMat.get(mats) || geo;
+  }
   const out = new THREE.Group();
   for (const part of byTile(list, opts.tile || 360)) {
     const im = new THREE.InstancedMesh(geo, mats, part.length);
@@ -330,10 +405,10 @@ export async function buildScenery(track, world, q, progress = () => {}) {
   await nextFrame();
 
   // ---------------------------------------------------------- per circuito
-  const batch = new Batcher();
+  const batch = new Batcher(QP === '0' ? Infinity : (+QP || q.palazziLontani || Infinity));
   const trees = { pino: [], cipresso: [], latifoglia: [], palma: [] };
   const treeModels = {};
-  for (const k of Object.keys(trees)) treeModels[k] = [0, 1, 2].map(() => P.albero(rnd, k));
+  for (const k of Object.keys(trees)) { treeModels[k] = [0, 1, 2].map(() => P.albero(rnd, k)); await cediSeServe(); }   // 27-11: a pezzi, la vetrina del menu intanto gira
   const addTree = (kind, x, z, s = 1) => {
     trees[kind].push({ x, y: H(x, z) - 0.1, z, yaw: rnd() * 6.28, s: s * (0.8 + rnd() * 0.45), v: Math.floor(rnd() * 3) });
   };
@@ -357,12 +432,40 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     const g1 = new THREE.BoxGeometry(0.6, 3, 0.6); g1.translate(0, 1.5, 0);
     const g2 = new THREE.BoxGeometry(4.2, 4.6, 4.2); g2.translate(0, 5.2, 0);
     const g3 = new THREE.BoxGeometry(2.8, 2.2, 2.8); g3.translate(0.4, 8.2, -0.3);
-    const im1 = instanced(g1, new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 }), simpleTrees, false, { name: 'alberi-lontani' });
-    const fol = new THREE.MeshStandardMaterial({ color: 0x41672f, roughness: 0.95 });
-    const merged = (await import('three/addons/utils/BufferGeometryUtils.js')).mergeGeometries([g2, g3]);
+    // 23-11 (alberi di Monza): tronco e chioma in UNA mesh istanziata (prima due: 40-46 chiamate a Monza, ora la metà). Il
+    // colore di ogni albero (instanceColor) tinge solo la chioma, il tronco ha la sua ruvidezza e non fa ombra: stessa
+    // immagine di prima
+    const { mergeGeometries } = await import('three/addons/utils/BufferGeometryUtils.js');
+    const tinta = (g, hex, k) => {
+      const n = g.attributes.position.count, c = new THREE.Color(hex), col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) c.toArray(col, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.setAttribute('chioma', new THREE.BufferAttribute(new Float32Array(n).fill(k), 1));
+      return g;
+    };
+    const geoAlb = mergeGeometries([tinta(g1, 0x5a4330, 0), tinta(g2, 0x41672f, 1), tinta(g3, 0x41672f, 1)]);
+    [g1, g2, g3].forEach((g) => g.dispose());
+    const matAlb = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+    matAlb.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float chioma;\nvarying float vChioma;')
+        .replace('#include <color_vertex>', 'vColor = vec3(1.0);\nvColor *= color;\n#ifdef USE_INSTANCING_COLOR\nvColor *= mix(vec3(1.0), instanceColor.xyz, chioma);\n#endif\nvChioma = chioma;');   // color_vertex di three r170 con la tinta solo sulla chioma
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vChioma;')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1.0, roughness, vChioma);');
+    };
+    matAlb.customProgramCacheKey = () => 'alberi-lontani';
+    // ombra: solo la chioma (prima il tronco aveva castShadow = false)
+    const ombraAlb = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    ombraAlb.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float chioma;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nif (chioma < 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);');
+    };
+    ombraAlb.customProgramCacheKey = () => 'alberi-lontani-ombra';
     const chiome = simpleTrees.map((t) => ({ ...t, c: new THREE.Color().setHSL(0.27 + rnd() * 0.06, 0.38 + rnd() * 0.12, 0.26 + rnd() * 0.08) }));
-    const im2 = instanced(merged, fol, chiome, true, { name: 'alberi-lontani' });
-    group.add(im1, im2);
+    const imA = instanced(geoAlb, matAlb, chiome, true, { name: 'alberi-lontani' });
+    if (imA) { imA.traverse((o) => { if (o.isInstancedMesh) o.customDepthMaterial = ombraAlb; }); group.add(imA); }
   }
   const bm = batch.build();
   if (bm) group.add(bm);
@@ -411,6 +514,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     // palazzi su entrambi i lati, fronte verso la pista
     let placed = 0;
     for (let s = 0; s < track.length; s += 9) {
+      await cediSeServe();
       for (const side of [-1, 1]) {
         const i = Math.floor(s / track.step) % track.n;
         const E = side > 0 ? track.R : track.L;
@@ -433,6 +537,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     // riempi l'entroterra (a nord) con case più lontane
     const b = track.bounds;
     for (let k = 0; k < 220; k++) {
+      await cediSeServe();
       const x = b.minx - 80 + rnd() * (b.maxx - b.minx + 160), z = b.minz - 160 + rnd() * (-b.minz + 140);
       if (z > -30) continue;
       if (!free(x, z, 8, 6)) continue;
@@ -456,6 +561,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     stripMat.color.multiplyScalar(3);
     const boxes = [], strips = [];
     for (let i = 0; i < track.n; i += 2) {
+      await cediSeServe();
       const x = track.px[i], z = track.pz[i];
       if (!(x < ta && x > tb && z < -140)) continue;
       const w = track.w[i];
@@ -487,6 +593,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     if (boxes.length) group.add(boxIM(boxes, wallMat, true), boxIM(strips, stripMat, false));
     // lungomare: palme, tribune sul mare, yacht, faro, gru
     for (let x = -480; x < 330; x += 22) {
+      await cediSeServe();
       const p = { x: x + rnd() * 6, z: 9 + rnd() * 2 };
       if (world.isFree(p.x, p.z, 0.5)) addTree('palma', p.x, p.z);
     }
@@ -496,12 +603,14 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     standAlong(track.curve[1]?.s ?? 1280, -1, 40, 8, batch, 4);
     standAlong(track.curve[4]?.s ?? 2140, 1, 40, 8, batch, 4);
     for (let k = 0; k < 34; k++) {
+      await cediSeServe();
       const len = 10 + rnd() * 18;
       const y = P.yacht(rnd, { lunghezza: Math.round(len) });
       const x = -560 + rnd() * 980, z = 34 + rnd() * 150;
       batch.add(geoOf(y), M4(x, 0.1, z, (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * 0.4));
     }
     for (let k = 0; k < 16; k++) {
+      await cediSeServe();
       const bt = P.barca(rnd);
       const x = -600 + rnd() * 300, z = 18 + rnd() * 20;
       batch.add(geoOf(bt), M4(x, 0.1, z, rnd() * 6.28));
@@ -517,10 +626,12 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     const fl = fa.extra?.luce;
     if (fl) lamps.push({ x: 496 + fl.x, y: 2 + fl.y, z: 162 + fl.z, r: 30, i: 300, color: 0xfff0c0 });
     for (const [x, z] of [[-660, -40], [-700, -10]]) {
+      await cediSeServe();
       if (P.gru) batch.add(geoOf(P.gru(rnd)), M4(x, H(x, z), z, rnd() * 6.28));
     }
     // pini sulla collina
     for (let k = 0; k < 500 * (q.trees || 1); k++) {
+      await cediSeServe();
       const x = -700 + rnd() * 1300, z = -650 + rnd() * 560;
       if (H(x, z) > 9 && free(x, z, 3, 5)) addTree(rnd() < 0.75 ? 'pino' : 'cipresso', x, z);
     }
@@ -577,6 +688,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     // casali e pievi
     let n = 0;
     for (let k = 0; k < 400 && n < 9; k++) {
+      await cediSeServe();
       const x = -700 + rnd() * 1900, z = -400 + rnd() * 1200;
       if (!free(x, z, 14, 30)) continue;
       const m = n === 0 && P.cappella ? P.cappella(rnd) : P.casale(rnd);
@@ -586,6 +698,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     }
     // pieve vicino al tornante (dà il nome alla curva) e cappella
     for (const [ci, off] of [[2, -40], [3, 30]]) {
+      await cediSeServe();
       const cs = track.curve[ci].s;
       const i = Math.floor(cs / track.step) % track.n;
       const side = track.kappa[i] > 0 ? -1 : 1;
@@ -596,6 +709,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     await nextFrame();
     // filari di cipressi lungo i rettilinei
     for (let s = 0; s < track.length; s += 14) {
+      await cediSeServe();
       const i = Math.floor(s / track.step) % track.n;
       if (Math.abs(track.kappa[i]) > 1 / 500) continue;
       for (const side of [-1, 1]) {
@@ -607,6 +721,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     const N = Math.round(2600 * (q.trees || 1));
     const b = track.bounds;
     for (let k = 0; k < N; k++) {
+      await cediSeServe();
       const x = b.minx - 350 + rnd() * (b.maxx - b.minx + 700), z = b.minz - 350 + rnd() * (b.maxz - b.minz + 700);
       const f = fbm(x / 180 + 4, z / 180 + 1);
       if (f < 0.5) continue;
@@ -625,6 +740,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     // tribune: dai poligoni OSM vicini alla pista
     let used = 0;
     for (const t of J.tribune || []) {
+      await cediSeServe();
       const pts = t.pts;
       if (pts.length < 3) continue;
       let cx = 0, cz = 0;
@@ -651,13 +767,15 @@ export async function buildScenery(track, world, q, progress = () => {}) {
       used++;
     }
     // se OSM ne ha poche vicino al rettilineo, aggiungi la tribuna centrale
-    standAlong(track.startS + 60, -1, 120, 16, batch, 5);
-    standAlong(track.startS - 120, -1, 90, 14, batch, 5);
-    standAlong((track.curve[0]?.s ?? 650) - 60, -1, 70, 12, batch, 30);
-    standAlong((track.curve[8]?.s ?? 4850) + 200, -1, 90, 12, batch, 34);
+    await cediSeServe(); standAlong(track.startS + 60, -1, 120, 16, batch, 5);
+    await cediSeServe(); standAlong(track.startS - 120, -1, 90, 14, batch, 5);
+    await cediSeServe(); standAlong((track.curve[0]?.s ?? 650) - 60, -1, 70, 12, batch, 30);
+    await cediSeServe(); standAlong((track.curve[8]?.s ?? 4850) + 200, -1, 90, 12, batch, 34);
+    await cediSeServe();
     // box: lato destro del rettilineo, oltre la corsia box
     if (P.boxPit) {
       for (let k = 0; k < 6; k++) {
+        await cediSeServe();
         const s = track.startS - 260 + k * 62;
         const i = Math.floor(track.wrapS(s) / track.step) % track.n;
         const p = track.pointAt(s, track.R.barD[i] + 7.5);
@@ -684,6 +802,9 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     // bosco: denso vicino alla pista, semplice lontano
     const b = track.bounds;
     const step = 10 / Math.sqrt(q.trees || 1);
+    // 23-11: si cede il passo al browser ogni ~40 ms di lavoro. Prima era «Math.floor(z) % 300 < step», vero a OGNI fila con
+    // z negativo (il resto in JS ha il segno del dividendo): a Monza ~90 attese di un fotogramma, 19 s su 26 senza scheda video
+    let tCede = performance.now();
     for (let z = b.minz - 300; z < b.maxz + 300; z += step) {
       for (let x = b.minx - 300; x < b.maxx + 300; x += step) {
         const jx = x + (rnd() - 0.5) * step * 0.9, jz = z + (rnd() - 0.5) * step * 0.9;
@@ -697,7 +818,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
         if (inf.dist < E.barD[inf.i] + 70) addTree(rnd() < 0.85 ? 'latifoglia' : 'pino', jx, jz, 1.15);
         else simpleTrees.push({ x: jx, y: H(jx, jz), z: jz, yaw: rnd() * 6, s: 0.9 + rnd() * 0.6 });
       }
-      if (Math.floor(z) % 300 < step) await nextFrame();
+      if (performance.now() - tCede > 40) { await nextFrame(); tCede = performance.now(); }
     }
     // Alpi in lontananza (nord = -z)
     const alps = new Batcher();

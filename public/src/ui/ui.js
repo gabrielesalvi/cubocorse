@@ -10,9 +10,11 @@ export const fmt = (t) => {
   const m = Math.floor(t / 60), s = t - m * 60;
   return `${m}:${s.toFixed(3).padStart(6, '0')}`;
 };
+/** tempo di un settore: secondi con tre decimali (oltre il minuto come fmt) */
+export const fmtSett = (t) => (!isFinite(t) || t <= 0 ? '—' : t >= 60 ? fmt(t) : t.toFixed(3));
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 
-export const DEFAULTS = { track: 'monza', car: 0, livery: 0, laps: 3, diff: 'normale', grid: 'ultimo', ora: 'oro', meteo: 'sereno', qual: 'auto', fisica: 'arcade', linea: false, penLimiti: false, penContatti: false, modo: 'gara', ghost: true, nAuto: 10, pedali: 'manuali', danni: 'estetici',
+export const DEFAULTS = { track: 'monza', car: 0, livery: 0, laps: 3, diff: 'normale', grid: 'ultimo', ora: 'oro', meteo: 'sereno', qual: 'auto', fisica: 'arcade', linea: false, penLimiti: false, penContatti: false, modo: 'gara', ghost: true, nAuto: 10, pedali: 'manuali', danni: 'estetici', telSterzo: 'tasti', telPedali: 'tasti', telLeva: 'media', telGas: false, telFreno: false, telSens: 22,
   // fase 0: modello di guida (Agile = misto, Composta = cubo), sterzo da tastiera per pista (sterzoPista[id] = pronto|dolce,
   // altrimenti quello della pista), versione dei circuiti di Circuit Studio, pubblico, stile delle auto low-poly
   guida: 'misto', sterzoPista: {}, versione: 'B', pubblico: true, stileAuto: 'attuale' };
@@ -21,7 +23,10 @@ export const sterzoPredefinito = (pista) => (pista && pista.mondo === 'pacchetto
 
 export function loadSettings() {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('cubo-corse') || '{}') };
+    const s = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('cubo-corse') || '{}') };
+    if (s.telComandi === 'inclinazione' && !JSON.parse(localStorage.getItem('cubo-corse') || '{}').telSterzo) s.telSterzo = 'inclinazione';   // 23-11: telComandi → telSterzo
+    delete s.telComandi;
+    return s;
   } catch {
     return { ...DEFAULTS };
   }
@@ -58,43 +63,52 @@ export function setLoading(p, msg) {
  */
 export function buildMenu(settings, tracks, cb, mondi) {
   const pista = () => tracks.find((t) => t.id === settings.track) || tracks[0];
-  // circuiti (21-11): elenco compatto diviso per gioco; la pianta grande e i dati della pista scelta sotto (#mcirc).
-  // Scegliere una pista non la carica davanti agli occhi: main.js la prepara dietro il menu.
-  const T = $('tracks');
-  T.innerHTML = '';
+  // circuiti (26-11, proposta B2 di docs/roncacircuit-proposte.html): linguette dei circuiti in alto, mappa grande fissa a
+  // sinistra, colonna «Variante» a destra con la versione A/B in testa. Il pannello ha sempre la stessa forma: cambiando
+  // circuito cambia solo il contenuto (niente salti). I percorsi di Circuit Studio con la stessa chiave in percorsi.json
+  // sono varianti di un circuito solo (Roncacircuit). Scegliere una pista non la carica: main.js la prepara dietro il menu.
   const km = (m) => `${(m / 1000).toFixed(2).replace('.', ',')} km`;
-  for (const [gruppo, mondoPiste] of [['Cubo Corse', 'voxel'], ['Circuit Studio', 'pacchetto']]) {
-    const lista = tracks.filter((t) => t.mondo === mondoPiste);
-    if (!lista.length) continue;
-    const g = document.createElement('div'); g.className = 'gruppo'; g.textContent = gruppo; T.appendChild(g);
-    for (const t of lista) {
-      const d = document.createElement('button');
-      d.className = 'pista' + (settings.track === t.id ? ' sel' : '');
-      d.dataset.id = t.id;
-      d.innerHTML = `${outlineSVG(t.outline)}<b>${t.nome}</b><small>${km(t.lunghezza)}</small>`;
-      d.onclick = () => {
-        if (settings.track === t.id) return;
-        settings.track = t.id;
-        T.querySelectorAll('.pista').forEach((c) => c.classList.toggle('sel', c === d));
-        aggiornaPista();
-        cb.change('track');
-      };
-      T.appendChild(d);
-    }
+  const circuiti = [];
+  for (const t of tracks) {
+    const k = t.mondo === 'voxel' ? t.id : `cs:${t.circuito}`;
+    let c = circuiti.find((x) => x.id === k);
+    if (!c) circuiti.push(c = { id: k, nome: t.mondo === 'voxel' ? t.nome.replace(/^Autodromo (delle|di) /, '') : t.circuitoNome, piste: [] });
+    c.piste.push(t);
   }
-  // scheda della pista scelta; versione e pubblico per i circuiti di Circuit Studio; sterzo da tastiera per pista
+  const circuitoDi = (t) => circuiti.find((c) => c.piste.includes(t));
+  if (!settings.varianteCirc) settings.varianteCirc = {};
+  const scegli = (id) => {
+    if (settings.track === id) return;
+    settings.track = id;
+    aggiornaPista();
+    cb.change('track');
+  };
   const aggiornaPista = () => {
-    const t = pista(), pac = t.mondo === 'pacchetto';
+    const t = pista(), pac = t.mondo === 'pacchetto', c = circuitoDi(t);
+    settings.varianteCirc[c.id] = t.id;
     document.body.classList.toggle('pacchetto', pac);
-    $('mcirc').innerHTML = `${outlineSVG(t.outline)}<div><b>${t.nomeLungo || t.nome}</b><small>${t.sottotitolo}</small><small>${km(t.lunghezza)}</small></div>`;
+    $('circuiti').innerHTML = circuiti.map((x) => {
+      const sel = x.piste.find((p) => p.id === settings.varianteCirc[x.id]) || x.piste[0];
+      return `<button class="ctab${x === c ? ' sel' : ''}" data-c="${x.id}">${outlineSVG(sel.outline)}<b>${x.nome}</b></button>`;
+    }).join('');
+    $('circuiti').querySelectorAll('.ctab').forEach((b) => b.onclick = () => {
+      const x = circuiti.find((y) => y.id === b.dataset.c);
+      scegli((x.piste.find((p) => p.id === settings.varianteCirc[x.id]) || x.piste[0]).id);
+    });
+    $('pmappa').innerHTML = reteSVG(c.piste, t.id);
+    $('pdida').innerHTML = `<b>${t.nome}</b><small>${km(t.lunghezza)} · ${pac ? `${t.curve} curve` : t.sottotitolo.replace(/\s*·\s*[\d.,]+ km/g, '')}</small>`;
+    const unica = c.piste.length === 1;
+    $('varianti').innerHTML = c.piste.map((p) => `<button class="vr${p === t ? ' sel' : ''}" data-id="${p.id}"><span><b>${unica ? 'Tracciato unico' : p.variante}</b><small>${unica ? `${c.nome} non ha varianti` : `${p.curve} curve`}</small></span><i>${km(p.lunghezza)}</i></button>`).join('');
+    $('varianti').querySelectorAll('.vr').forEach((b) => b.onclick = () => scegli(b.dataset.id));
     if (pac) seg('versione', t.versioni.map((v) => [v.k, `${v.k} · ${v.nome}`, v.descrizione]), 'versione');
+    else $('versione').innerHTML = '<button disabled class="unica">Versione unica</button>';
+    $('tpistaic').innerHTML = outlineSVG(t.outline);
+    $('tpista').textContent = t.nome;
     atmosfera();
     const st = settings.sterzoPista[t.id] || sterzoPredefinito(t);
     seg('sterzo', [['pronto', 'Pronto', 'Margine 0,16: le ruote girano subito un po\' oltre la tenuta (come Circuit Studio)'], ['dolce', 'Dolce', 'Margine 0,06: sterzo più progressivo (come Cubo Corse)']], null, st, (k) => { settings.sterzoPista[t.id] = k; cb.change('sterzo'); });
   };
-  // auto (21-11): la vetrina al centro, sotto nome, dati e la scelta rapida delle sei auto divise per gioco; frecce ‹ ›
-  const C = $('cars');
-  C.innerHTML = '';
+  // auto (21-11; 26-11 garage): la vetrina al centro con le frecce ‹ ›, sotto nome, dati e livree
   const maxP = Math.max(...CARS.map((c) => c.power / c.mass));
   const barra = (nome, v) => `<div class="stat">${nome}<i><em style="width:${Math.round(Math.min(1, Math.max(0.2, v)) * 100)}%"></em></i></div>`;
   const aggiornaAuto = () => {
@@ -102,22 +116,9 @@ export function buildMenu(settings, tracks, cb, mondi) {
     const pw = (c.power / c.mass) / maxP, gr = (c.mu + c.df * 0.25 - 1.8) / 0.25, top = 1 - (c.cd - 0.43) / 0.12;
     $('mauto').innerHTML = `<b>${c.nome}</b><small>${c.ispirata ? `${c.tipo} · ispirata a ${c.ispirata}` : c.tipo} · ${c.cyl} cilindri</small>`;
     $('mstat').innerHTML = barra('Potenza', pw) + barra('Aderenza', gr) + barra('Velocità', top);
-    C.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', +b.dataset.i === settings.car));
     $('stileAuto')?.closest('.row')?.classList.toggle('spento', c.modello !== 'lowpoly');
   };
   const scegliAuto = (i) => { settings.car = (i + CARS.length) % CARS.length; aggiornaAuto(); cb.change('car'); };
-  for (const [gruppo, modello] of [['Cubo Corse', 'voxel'], ['Circuit Studio', 'lowpoly']]) {
-    const riga = document.createElement('div'); riga.className = 'riga-auto';
-    riga.innerHTML = `<span class="gruppo">${gruppo}</span>`;
-    CARS.forEach((c, i) => {
-      if (c.modello !== modello) return;
-      const b = document.createElement('button'); b.dataset.i = i; b.textContent = c.nome;
-      if (c.ispirata) b.title = `Ispirata a ${c.ispirata} · ${c.motore}`;
-      b.onclick = () => scegliAuto(i);
-      riga.appendChild(b);
-    });
-    C.appendChild(riga);
-  }
   $('autoprec').onclick = () => scegliAuto(settings.car - 1);
   $('autosucc').onclick = () => scegliAuto(settings.car + 1);
   aggiornaAuto();
@@ -168,7 +169,7 @@ export function buildMenu(settings, tracks, cb, mondi) {
     settings.meteo = M.METEO[settings['meteo_' + tipo]] ? settings['meteo_' + tipo] : M.METEO[settings.meteo] ? settings.meteo : 'sereno';
     seg('ora', Object.entries(M.ORE).map(([k, v]) => [k, v.nome]), null, settings.ora, (k) => { settings.ora = settings['ora_' + tipo] = k; cb.change('ora'); });
     seg('meteo', Object.entries(M.METEO).map(([k, v]) => [k, v.nome]), null, settings.meteo, (k) => { settings.meteo = settings['meteo_' + tipo] = k; cb.change('meteo'); });
-    seg('qual', [['auto', 'Auto'], ...Object.entries(M.QUALITA).map(([k, v]) => [k, v.nome])], 'qual');
+    seg('qual', [['auto', 'Auto'], ...Object.entries(M.QUALITA).filter(([k]) => k !== 'telefono' || document.body.classList.contains('tocco')).map(([k, v]) => [k, v.nome])], 'qual');
     const F = $('pfilter');
     if (F) F.innerHTML = (M.FILTRI || ['nessuno']).map((f) => `<option>${f}</option>`).join('');
     document.body.classList.toggle('foto-semplice', !M.FILTRI);
@@ -178,8 +179,16 @@ export function buildMenu(settings, tracks, cb, mondi) {
   seg('ghost', [[false, 'No'], [true, 'Sì']], 'ghost');
   seg('pedali', [['manuali', 'Manuali'], ['freno', 'Freno auto'], ['gas', 'Gas auto']], 'pedali');
   seg('danni', [['estetici', 'Estetici'], ['meccanici', 'Meccanici']], 'danni');
+  // telefono (fase 2b, 22-11): schema dei comandi a schermo e automatismi, separati
+  seg('telSterzo', [['tasti', 'Tasti', 'Sinistra e destra col pollice sinistro'], ['leva', 'Leva', 'Leva analogica: nasce dove appoggi il pollice sinistro, più lo sposti più sterzi'], ['inclinazione', 'Inclinazione', 'Il telefono fa da volante']], 'telSterzo');
+  seg('telPedali', [['tasti', 'Tasti', 'Freno e gas come pedali, col pollice destro (con l\'inclinazione il freno va a sinistra)'], ['cursore', 'Cursore', 'Barra verticale a destra: sopra la tacca gas, sotto freno, tutti e due dosabili']], 'telPedali');
+  seg('telLeva', [['pronta', 'Pronta', 'Sterzo pieno con un piccolo spostamento del pollice'], ['media', 'Media', 'Sterzo pieno a metà strada'], ['dolce', 'Dolce', 'Sterzo pieno con uno spostamento ampio: più preciso']], 'telLeva');
+  seg('telGas', [[false, 'No'], [true, 'Sì']], 'telGas');
+  seg('telFreno', [[false, 'No'], [true, 'Sì']], 'telFreno');
+  seg('telSens', [[15, 'Pronta', 'Sterzo pieno a 15° di inclinazione'], [22, 'Media', 'Sterzo pieno a 22°'], [32, 'Dolce', 'Sterzo pieno a 32°']], 'telSens');
   const onOff = [[false, 'No'], [true, 'Sì']];
   seg('linea', [[false, 'Nascosta'], [true, 'Visibile']], 'linea');
+  seg('audio', [[false, 'Acceso'], [true, 'Spento']], 'muto');
   // penalità: due interruttori indipendenti nella stessa riga
   document.querySelectorAll('#pen button').forEach((b) => {
     const k = b.dataset.k;
@@ -199,36 +208,52 @@ export function buildMenu(settings, tracks, cb, mondi) {
   const modo = () => document.body.classList.toggle('tt', settings.modo === 'tempo');
   modo();
   $('modo').addEventListener('click', modo);
-  // tendine delle opzioni secondarie: riassunto delle scelte nel titolo, aperte/chiuse ricordate
-  let aperte = {};
-  try { aperte = JSON.parse(localStorage.getItem('cubo-corse-tendine') || '{}'); } catch { /* niente */ }
-  const tendine = [...document.querySelectorAll('#menu details.tendina')];
+  // 26-11 (garage): riassunto delle scelte nelle tessere del menu
   const riassunti = () => {
-    for (const d of tendine) {
-      const r = d.querySelector('.riass');
-      if (!r || r.id) continue; // «Comandi» lo scrive main.js (controller collegato o no)
-      const parti = [];
-      d.querySelectorAll('.row').forEach((row) => {
-        const st = row.querySelector('.stepper b');
-        if (st) parti.push(`${st.textContent} ${row.querySelector('label').textContent.toLowerCase()}`);
-        const sel = [...row.querySelectorAll('.seg button.sel')].map((b) => b.textContent);
-        if (row.querySelector('.seg.multi')) parti.push(sel.length ? 'penalità: ' + sel.join(', ').toLowerCase() : 'senza penalità');
-        else if (sel.length) parti.push(row.querySelector('label').textContent === 'Danni' ? 'danni ' + sel[0].toLowerCase() : sel[0]);
-      });
-      r.textContent = parti.join(' · ');
-    }
+    const t = pista(), M = mondi[t.mondo];
+    $('tpistat').textContent = t.mondo === 'pacchetto' ? `Pista · versione ${settings.versione}` : 'Pista';
+    const diff = { facile: 'Facili', normale: 'Normali', difficile: 'Difficili' }[settings.diff];
+    $('tsess').textContent = settings.modo === 'tempo' ? `Time trial · ghost ${settings.ghost ? 'sì' : 'no'}` : `Gara · ${settings.laps} ${settings.laps === 1 ? 'giro' : 'giri'} · ${diff}`;
+    $('tatm').textContent = `${M.ORE[settings.ora]?.nome || ''} · ${M.METEO[settings.meteo]?.nome || ''}`;
   };
-  for (const d of tendine) {
-    d.open = !!aperte[d.dataset.t];
-    d.addEventListener('toggle', () => {
-      aperte[d.dataset.t] = d.open;
-      try { localStorage.setItem('cubo-corse-tendine', JSON.stringify(aperte)); } catch { /* niente */ }
-    });
-  }
   $('menu').addEventListener('click', () => requestAnimationFrame(riassunti));
+  // pannelli da destra: uno per tessera (pista, sessione, atmosfera, record)
+  document.querySelectorAll('#menu [data-foglio]').forEach((b) => { b.onclick = () => apriFoglio(b.dataset.foglio); });
+  // impostazioni: categorie a sinistra
+  document.querySelectorAll('#impostazioni .cat').forEach((b) => { b.onclick = () => categoria(b.dataset.cat); });
   $('go').onclick = () => cb.go();
   aggiornaPista();
   riassunti();
+}
+
+/** pannello del menu che entra da destra (null = chiude) */
+export function apriFoglio(nome) {
+  const prima = foglioAperto();
+  document.querySelectorAll('#menu .foglio').forEach((f) => f.classList.toggle('aperto', f.dataset.f === nome));
+  $('menu').classList.toggle('con-foglio', !!nome);
+  // 27-11: la pista si costruisce quando si chiude il pannello Pista, non a ogni tocco (sul telefono laggava)
+  if (prima === 'pista' && nome !== 'pista') $('menu').dispatchEvent(new Event('pista-scelta'));
+}
+export const foglioAperto = () => document.querySelector('#menu .foglio.aperto')?.dataset.f || null;
+
+/** parte delle impostazioni in vista (la stessa nel menu e nella pausa) */
+export function categoria(cat) {
+  document.querySelectorAll('#impostazioni .cat').forEach((b) => b.classList.toggle('sel', b.dataset.cat === cat));
+  document.querySelectorAll('#impcorpo .cat-p').forEach((p) => p.classList.toggle('sel', p.dataset.cat === cat));
+}
+
+/** mappa grande del pannello Pista: tutte le varianti del circuito in grigio (stesso riquadro), quella scelta in rosso */
+export function reteSVG(piste, selId) {
+  let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+  for (const p of piste) for (const [x, z] of p.outline) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
+  const w = maxx - minx, h = maxz - minz, s = Math.max(w, h) / 100;
+  const path = (pts) => pts.map(([x, z], i) => `${i ? 'L' : 'M'}${((x - minx) / s).toFixed(1)},${((z - minz) / s).toFixed(1)}`).join('') + 'Z';
+  const sel = piste.find((p) => p.id === selId) || piste[0], d = path(sel.outline), [x0, z0] = sel.outline[0];
+  const grigi = piste.map((p) => `<path d="${path(p.outline)}" fill="none" stroke="#3b414d" stroke-width="${piste.length > 1 ? 1.5 : 3.6}" stroke-linejoin="round"/>`).join('');
+  return `<svg viewBox="-4 -4 ${(w / s + 8).toFixed(1)} ${(h / s + 8).toFixed(1)}" preserveAspectRatio="xMidYMid meet">${grigi}`
+    + `<path d="${d}" fill="none" stroke="#ff3b2f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" class="psel"/>`
+    + `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".5" stroke-linejoin="round"/>`
+    + `<circle cx="${((x0 - minx) / s).toFixed(1)}" cy="${((z0 - minz) / s).toFixed(1)}" r="2.1" fill="#fff"/><circle cx="${((x0 - minx) / s).toFixed(1)}" cy="${((z0 - minz) / s).toFixed(1)}" r="1.1" fill="#111"/></svg>`;
 }
 
 export function outlineSVG(pts) {
@@ -264,6 +289,27 @@ export class HUD {
     this.mmT = (x, z) => [ox + (x - minx) * s, oz + (z - minz) * s];
     this.mmPts = pts.map(([x, z]) => this.mmT(x, z));
   }
+  /** 27-11: riquadri dei settori (uno per settore) sotto i tempi; si rifanno a ogni gara */
+  preparaSettori(n) {
+    const el = $('hsett');
+    el.innerHTML = Array.from({ length: n }, (_, i) => `<span><small>S${i + 1}</small><b>—</b></span>`).join('');
+    this._settEl = [...el.children];
+    this._popT = 0;
+    $('hsettpop').className = '';
+  }
+  /** fine di un settore del giocatore: riquadro colorato e, al centro, tempo e distacco per 2,5 s */
+  settore(e) {
+    const L = this._settEl || [];
+    if (e.n === 0) L.forEach((c, i) => i && c.classList.add('vecchio'));
+    const c = L[e.n];
+    const testo = fmtSett(e.tempo);
+    if (c) { c.className = e.colore; c.querySelector('b').textContent = testo; }
+    const pop = $('hsettpop');
+    const d = e.delta == null || !e.valido ? '' : ` <i>${e.delta < 0 ? '−' : '+'}${Math.abs(e.delta).toFixed(3)}</i>`;
+    pop.innerHTML = `<small>S${e.n + 1}</small> ${testo}${d}`;
+    pop.className = `on ${e.colore}`;
+    this._popT = 2.5;
+  }
   message(text, ms = 1800) {
     this.el.msg.textContent = text;
     this.el.msg.classList.add('on');
@@ -285,6 +331,7 @@ export class HUD {
     const e = this.el;
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) e.msg.classList.remove('on'); }
     if (this.camT > 0) { this.camT -= dt; if (this.camT <= 0) e.cam.classList.remove('on'); }
+    if (this._popT > 0) { this._popT -= dt; if (this._popT <= 0) $('hsettpop').classList.remove('on'); }
     if (!player) return;
     const st = race.standings();
     e.pos.textContent = st.indexOf(player) + 1;
@@ -409,4 +456,11 @@ export function showResults(race) {
   $('rtable').innerHTML = `<tr><th>Pos</th><th>N.</th><th>Pilota</th><th>Auto</th><th>Tempo</th><th>Giro migliore</th></tr>` +
     res.map((r, i) => `<tr class="${r.car === race.player ? 'me' : ''}"><td class="p">${r.rit ? '—' : i + 1}</td><td>${r.car.num}</td><td>${r.car.nome}</td><td>${r.car.spec.nome}</td>
       <td>${r.rit ? `<span class="pen">RIT · ${r.giri} giri</span>` : i === 0 ? fmt(r.tempo) : '+' + (r.tempo - lead >= 60 ? fmt(r.tempo - lead) : (r.tempo - lead).toFixed(3))}${r.stimato ? '*' : ''}${r.pen ? ` <span class="pen" title="penalità incluse nel tempo">(+${r.pen} s)</span>` : ''}</td><td style="${r.best === best ? 'color:#c77dff;font-weight:800' : ''}">${fmt(r.best)}</td></tr>`).join('');
+  // 27-11: i tuoi giri con i settori; viola = migliore della gara fra tutte le auto in quel settore
+  const p = race.player, nS = (race.confini?.length || 0) + 1;
+  $('rsett').innerHTML = p && p.giriSett?.length ? `<h4>I tuoi giri · settori</h4><table class="tsett"><tr><th>Giro</th><th>Tempo</th>${Array.from({ length: nS }, (_, i) => `<th>S${i + 1}</th>`).join('')}</tr>` +
+    p.giriSett.map((g, i) => `<tr><td class="p">${i + 1}</td><td>${fmt(p.lapTimes[i])}</td>${Array.from({ length: nS }, (_, k) => {
+      const x = g[k]; const c = !x ? '' : x.colore === 'grigio' ? 'grigio' : x.t <= race.bestSett[k] + 1e-9 ? 'viola' : x.t <= p.bestSett[k] + 1e-9 ? 'verde' : '';
+      return `<td class="sett ${c}">${x ? fmtSett(x.t) : '—'}</td>`;
+    }).join('')}</tr>`).join('') + `<tr class="ideale"><td></td><td>Ideale ${fmt(p.bestSett.reduce((a, b) => a + b, 0))}</td>${p.bestSett.map((t, k) => `<td class="sett ${t <= race.bestSett[k] + 1e-9 ? 'viola' : ''}">${fmtSett(t)}</td>`).join('')}</tr></table>` : '';
 }

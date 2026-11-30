@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { caricaPacchetto } from '../../cs/viewer/src/dati/pacchetto.js';
 import { TIFO, sorgentiTifo } from '../../cs/viewer/src/costruttori/pubblico.js';
-import { pistaDaPacchetto } from '../sim/pista.js';
+import { pistaDaPacchettoAsync } from '../sim/pista.js';
+import { VISTA_LEGGERA } from '../gfx/pacchetto/leggera.js';
 import { costruisciMondo, Cielo, ORE, METEO } from '../gfx/pacchetto/mondo.js';
 import { gommaTraiettoria } from '../gfx/pacchetto/asfalto.js';
 import { aggiungiFari } from '../gfx/pacchetto/fari.js';
@@ -19,6 +20,7 @@ const BASE = 'cs/pacchetti/';
 /** qualità grafica: scala dei pixel (rispetto al massimo del dispositivo, ≤ 2), ombre, persone sugli spalti */
 export const QUALITA = {
   basso: { nome: 'Bassa', pr: 0.6, ombre: 0, persone: false },
+  telefono: { nome: 'Telefono', pr: 1, ombre: 0, persone: false },   // 22-11 (fase 2c, provvisoria): come Bassa ma alla risoluzione dello schermo
   medio: { nome: 'Media', pr: 1, ombre: 1024, persone: true },
   alto: { nome: 'Alta', pr: 2, ombre: 2048, persone: true },
   ultra: { nome: 'Ultra', pr: 2, ombre: 4096, raggioOmbre: 95, persone: true, post: true },   // + GTAO, bagliore, MSAA 4×
@@ -26,7 +28,12 @@ export const QUALITA = {
 const RAGGIO_PERSONE = +(Q.get('persone') || 220);   // m; ?persone=<metri> per provare altri raggi
 const GOMME_VICINE = 70;                             // m: pile di gomme dettagliate entro (rev. 17)
 const PERSONE_SPECCHIO = [25, 120];                  // m: nello specchietto complete / solo busto e testa (19-11)
-const VICINE = 90;                                   // m: entro, persone complete (braccia); oltre, la versione da lontano
+// 24-11 (registro dei cali di Gabriele, Ultra: davanti alle tribune il pubblico valeva ~660 k triangoli più 160-420 k di
+// ombre): riquadri di persone da 25 m invece di 50 (mondo.js, ?bloccoPersone=), complete entro 50 m invece di 90, ombre
+// solo entro 30 m. Inquadrature fisse davanti alle tribune di Roncadelle-Nenni B in Ultra: persone 1,15 → 0,64 M
+// triangoli (vista + ombre), differenze 0,00-0,16% dei pixel. ?vicine=90&ombrePersone=90&bloccoPersone=50 = come prima.
+const VICINE = +(Q.get('vicine') || 50);             // m: entro, persone complete (braccia); oltre, la versione da lontano
+const OMBRE_PERSONE = +(Q.get('ombrePersone') || 30);   // m: entro, le persone (complete) fanno ombra
 
 function gpuNome(r) {
   try { const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''; } catch { return ''; }
@@ -39,6 +46,18 @@ export function gpuTipo(nome) {   // come gpuKind di Cubo Corse
 
 /** ora, meteo e qualità del mondo dei pacchetti, per il menu (niente filtri foto) */
 export const INFO_PACCHETTO = { ORE, METEO, QUALITA, FILTRI: null, oraPredefinita: 'giorno' };
+
+/** 27-11: la qualità che «Auto» darà su questo dispositivo, senza un mondo costruito (main.js: città leggera o no) */
+let _autoCS = null;
+export function qualitaAutoCS() {
+  if (document.body.classList.contains('tocco')) return 'telefono';
+  if (!_autoCS) {
+    let nome = '';
+    try { const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'), ext = gl?.getExtension('WEBGL_debug_renderer_info'); nome = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''; gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* niente */ }
+    const k = gpuTipo(nome); _autoCS = k === 'software' ? 'basso' : k === 'integrata' ? 'medio' : 'alto';
+  }
+  return _autoCS;
+}
 
 export class MondoPacchetto {
   constructor(canvas, settings) {
@@ -53,7 +72,7 @@ export class MondoPacchetto {
     this.gpu = gpuNome(this.r);
     this.qk = settings.qual === 'auto' ? this.qualitaAuto() : settings.qual;
     if (!QUALITA[this.qk]) this.qk = 'alto';
-    this.leggero = this.qk === 'basso';
+    this.leggero = this.qk === 'basso' || this.qk === 'telefono';
     this.r.setPixelRatio(this.basePR());
     this.r.outputColorSpace = THREE.SRGBColorSpace;
     this.r.setSize(innerWidth, innerHeight);
@@ -77,11 +96,12 @@ export class MondoPacchetto {
     this.canvas.remove();
   }
 
-  qualitaAuto() { const k = gpuTipo(this.gpu); return k === 'software' ? 'basso' : k === 'integrata' ? 'medio' : 'alto'; }
-  basePR() { return Math.min(devicePixelRatio, 2, (QUALITA[this.qk] || QUALITA.alto).pr); }
+  qualitaAuto() { if (document.body.classList.contains('tocco')) return 'telefono'; const k = gpuTipo(this.gpu); return k === 'software' ? 'basso' : k === 'integrata' ? 'medio' : 'alto'; }
+  // 27-11: su telefoni e tablet al massimo 1,5× (Alta sul S24 a 2× = 1664×768, limite della scheda video: 48 fps)
+  basePR() { return Math.min(devicePixelRatio, document.body.classList.contains('tocco') ? 1.5 : 2, (QUALITA[this.qk] || QUALITA.alto).pr); }
   serveRicarica() { return false; }
   qualitaAttuale() { return this.qk; }
-  impostaQualita(qk) { this.qk = QUALITA[qk] ? qk : 'alto'; this.leggero = this.qk === 'basso'; this.applicaGrafica(); }
+  impostaQualita(qk) { this.qk = QUALITA[qk] ? qk : 'alto'; this.leggero = this.qk === 'basso' || this.qk === 'telefono'; this.applicaGrafica(); }
 
   /** percorsi importati da Circuit Studio, con il contorno dall'asse (senza caricare tutto il pacchetto) */
   async preparaPiste() {
@@ -103,12 +123,13 @@ export class MondoPacchetto {
     this.pistaId = `${id}-${v}`;
     this.nomePista = `${C.nome} ${v}`;
     avanza(0.1, `Preparo la pista ${v} per la fisica…`); await nextFrame();
-    const { track, griglia } = pistaDaPacchetto(this.dati, v);
+    const { track, griglia } = await pistaDaPacchettoAsync(this.dati, v);
     this.track = track; this.griglia = griglia;
     avanza(0.18, 'Calcolo la traiettoria ideale…'); await nextFrame();
-    const rl = rlFn(track);
+    const rl = await rlFn(track);
     if (this.mondo) { this.scene.remove(this.mondo); this.mondo.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
-    this.mondo = await costruisciMondo(this.dati, v, (p, t) => avanza(0.25 + p * 0.7, `Costruisco il modello: ${t}…`));
+    this.leggera = !!settings.leggera;          // 27-11: città leggera (Telefono e Bassa), decisa da main.js con la chiave della pista
+    this.mondo = await costruisciMondo(this.dati, v, (p, t) => avanza(0.25 + p * 0.7, `Costruisco il modello: ${t}…`), { leggera: this.leggera });
     this.scene.add(this.mondo);
     gommaTraiettoria(this.mondo, track, rl);           // rev. 9: gomma sulla traiettoria (asfalto.js)
     this.mostraPubblico();
@@ -124,15 +145,22 @@ export class MondoPacchetto {
     return { track, rl, griglia };
   }
 
+  /** la qualità scelta; 24-11: ?ombre=<px> e ?raggioOmbre=<m> sostituiscono quelli della qualità (prove col registro dei
+   *  cali, ?ombre=0 = senza ombre) */
+  qualita() {
+    const Q0 = QUALITA[this.qk] || QUALITA.alto;
+    return { ...Q0, ...(Q.has('ombre') && Q0.ombre ? { ombre: +Q.get('ombre') || 0 } : {}), ...(Q.has('raggioOmbre') ? { raggioOmbre: +Q.get('raggioOmbre') } : {}) };
+  }
+
   /** ombre, risoluzione, Ultra, persone secondo la qualità; ora e meteo */
   applicaGrafica() {
-    const Qk = QUALITA[this.qk] || QUALITA.alto, sole = this.cielo.sole;
+    const Qk = this.qualita(), sole = this.cielo.sole;
     sole.castShadow = Qk.ombre > 0;
     if (Qk.ombre && sole.shadow.mapSize.x !== Qk.ombre) { sole.shadow.mapSize.set(Qk.ombre, Qk.ombre); sole.shadow.map?.dispose(); sole.shadow.map = null; }
     const raggio = Qk.raggioOmbre || 70;
     if (sole.shadow.camera.right !== raggio) { Object.assign(sole.shadow.camera, { left: -raggio, right: raggio, top: raggio, bottom: -raggio }); sole.shadow.camera.updateProjectionMatrix(); }
     this.r.setPixelRatio(this.basePR());
-    if (this.specchio) this.specchio.leggero = this.qk === 'basso';
+    if (this.specchio) this.specchio.leggero = this.qk === 'basso' || this.qk === 'telefono';
     // Ultra: catena di post-produzione (creata solo quando serve, distrutta tornando a una qualità più bassa)
     if (Qk.post && !this.post) {
       try { this.post = new Post(this.r, this.scene, this.camera); } catch (e) { console.error(e); this.avviso?.('Effetti Ultra non disponibili: ' + e.message); }
@@ -141,6 +169,11 @@ export class MondoPacchetto {
     this._personeOn = !!Qk.persone; this.cullPersone(0, true);
     const ora = ORE[this.ora] ? this.ora : this.oraPredefinita, meteo = METEO[this.meteo] ? this.meteo : 'sereno';
     this.cielo.imposta(ora, meteo);
+    // 27-11: città leggera: si disegna fino a 1,6 km, la nebbia chiude prima e il cielo segue la camera (dentro la vista)
+    const vista = this.leggera ? VISTA_LEGGERA : 12000, F = this.scene.fog;
+    if (this.camera.far !== vista) { this.camera.far = vista; this.camera.updateProjectionMatrix(); }
+    if (this.leggera) { F.far = Math.min(F.far, vista - 150); F.near = Math.min(F.near, F.far * 0.4); }
+    this.cielo.vicino(this.leggera ? (vista - 100) / 6000 : 0);
     // fumo e polvere non sono illuminati: il loro colore segue la luce dell'ora (notte scura, tramonto più caldo e basso)
     this.fx.impostaLuce((ORE[ora].notte ? 0.16 : ora === 'tramonto' ? 0.78 : ora === 'mattina' ? 0.92 : 1) * (meteo === 'sereno' ? 1 : 0.88));
     this.accendiNotte();
@@ -153,7 +186,7 @@ export class MondoPacchetto {
 
   /** rev. 17: notte (ora «notte»): luci del circuito, fari delle auto, niente ombre del sole */
   accendiNotte() {
-    const on = this.notte, Qk = QUALITA[this.qk] || QUALITA.alto;
+    const on = this.notte, Qk = this.qualita();
     this.mondo?.userData.notte?.accendi(on);
     for (const f of this._fari || []) f.visible = on;
     for (const v of this._visuali || []) v.luciPosizione?.(on);   // 21-11: fanali posteriori accesi di notte
@@ -222,10 +255,12 @@ export class MondoPacchetto {
     const cam = this.camera.position;
     for (const q of this._gomme || []) { const d = Math.hypot(q.c.x - cam.x, q.c.z - cam.z) - q.r; q.o.visible = d < GOMME_VICINE; q.lo.visible = d >= GOMME_VICINE; }
     const L = this._persone; if (!L) return;
-    const on = this._personeOn !== false, R = RAGGIO_PERSONE;
+    const on = this._personeOn !== false, R = RAGGIO_PERSONE, VIC = this.vicinePersone ?? VICINE, OMB = this.ombrePersone ?? OMBRE_PERSONE;
     for (const q of L) {
       const d = on ? Math.hypot(q.c.x - cam.x, q.c.z - cam.z) - q.r : Infinity;
-      if (q.lo) { q.o.visible = d < VICINE; q.lo.visible = d >= VICINE && d < R; } else q.o.visible = d < R;
+      if (q.lo) { q.o.visible = d < VIC; q.lo.visible = d >= VIC && d < R; } else q.o.visible = d < R;
+      if (q.ombra === undefined) q.ombra = q.o.castShadow;
+      q.o.castShadow = q.ombra && d < OMB;
     }
   }
 
@@ -258,6 +293,8 @@ export class MondoPacchetto {
     if (this.post) this.post.render(); else this.r.render(this.scene, this.camera);
   }
   compila() { this.r.compile(this.scene, this.camera); }
+  /** 27-11: shader compilati in parallelo prima di mostrare il mondo (prima il primo fotogramma si fermava ad aspettarli) */
+  compilaAsync() { return this.r.compileAsync ? this.r.compileAsync(this.scene, this.camera) : Promise.resolve(); }
   /** 19-11 (banco di prova di Circuit Studio): nello specchietto le persone entro 25 m complete, fino a 120 m solo busto e
    *  testa, oltre niente (prima ~250.000 triangoli in più per fotogramma). */
   conSpecchio(pVis, disegna) {
@@ -295,22 +332,28 @@ export class MondoPacchetto {
   inizioFotogramma() { this.r.info.autoReset = false; this.r.info.reset(); }
 }
 
+/** nome del circuito nel gioco per chiave di percorsi.json (26-11, Gabriele: «il circuito è uno solo: Roncacircuit») */
+const NOMI_CIRCUITI = { roncadelle: 'Roncacircuit' };
+
 /** elenco dei pacchetti importati (cs/pacchetti/percorsi.json) con nome, lunghezza, curve, versioni e contorno */
 export async function elencoPacchetti() {
   let perc = {};
   try { perc = await (await fetch(BASE + 'percorsi.json', { cache: 'no-cache' })).json(); } catch (e) { console.warn('percorsi', e); return []; }
-  const voci = Object.values(perc).filter(Array.isArray).flat();
+  // 26-11 (Roncacircuit): i percorsi dello stesso circuito sono VARIANTI di un circuito solo (chiave di percorsi.json)
+  const voci = Object.entries(perc).filter(([, v]) => Array.isArray(v)).flatMap(([circuito, v]) => v.map((p) => ({ ...p, circuito })));
   const out = [];
   for (const p of voci) {
     try {
       const C = await (await fetch(`${BASE}${p.id}/circuito.json`, { cache: 'no-cache' })).json();
       const P = C.asse.punti, outline = [];
       for (let i = 0; i < P.length; i += 3) outline.push([P[i][0], -P[i][1]]);
-      // nome corto per il menu: «Roncadelle» o «Roncadelle · Nenni» (il nome del pacchetto è «Circuito cittadino di …»)
-      const corto = C.nome.replace(/^Circuito cittadino di /, '').replace(/ · variante /, ' · ');
+      // nome per il menu: «Roncacircuit · Nenni» = circuito · variante (il tracciato senza variante è il «Classico»)
+      const circuitoNome = NOMI_CIRCUITI[p.circuito] || C.nome.replace(/^Circuito cittadino di /, '').replace(/ · .*$/, '');
+      const v0 = (C.variante?.nome || 'Classico').replace(/^Variante /i, ''), variante = v0[0].toUpperCase() + v0.slice(1);
       out.push({
-        id: p.id, mondo: 'pacchetto', nome: corto, nomeLungo: C.nome,
-        sottotitolo: `Cittadino · ${p.id.endsWith('nenni') ? 'variante Nenni' : 'tracciato completo'} · ${C.curve.length} curve · Circuit Studio`,
+        id: p.id, mondo: 'pacchetto', nome: `${circuitoNome} · ${variante}`, nomeLungo: `${circuitoNome} · ${variante}`,
+        circuito: p.circuito, circuitoNome, variante, curve: C.curve.length,
+        sottotitolo: `Cittadino · ${C.curve.length} curve · Circuit Studio`,
         lunghezza: P.length * C.asse.passo_m, outline,
         versioni: Object.entries(C.versioni).map(([k, v]) => ({ k, nome: v.nome, descrizione: v.descrizione })),
       });

@@ -4,6 +4,82 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta in 
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## 1.1.0 — 30 novembre 2026
+
+### Menu e pausa
+- Menu principale rifatto: l'auto al centro, tre tessere per pista, sessione e atmosfera, e un VIA grande. Tocchi una
+  tessera e da destra entra solo quella scelta. Sul telefono non si scorre più e il VIA non copre niente.
+- Impostazioni in una schermata sola (Comandi, Guida, Grafica, Audio, Info), dall'ingranaggio in alto a destra.
+  Ora e meteo stanno nella tessera «Atmosfera»; record e storico nel trofeo.
+- Pausa nuova: a sinistra Riprendi e le azioni, a destra la classifica con i tempi. Comandi, guida, grafica e audio si
+  cambiano senza uscire dalla gara; audio, traiettoria, visuale e foto sono a un tocco.
+- Ricomincia ed Esci dalla pausa chiedono conferma.
+- Se premi VIA mentre la pista si sta ancora preparando, il pulsante dice «SI PARTE» con la percentuale e la gara parte da sola appena è pronta.
+- L'audio spento resta spento anche alla partita dopo.
+- Scelta della pista nuova: in alto i circuiti, a sinistra la mappa grande, a destra le varianti con la versione A/B.
+- Nel pannello Pista si passa da un circuito all'altro senza scatti: la pista si prepara quando chiudi il pannello (o premi VIA), non a ogni tocco.
+- L'auto nella vetrina del menu si gira bene anche col dito: segue il dito e, lasciata, continua a girare per inerzia.
+- Mentre una pista si prepara dietro il menu, l'auto della vetrina continua a girare: il caricamento lascia spazio al disegno invece di bloccarlo per secondi.
+- Qualità Ultra sulle piste di Cubo Corse: alberi e pubblico come in Alta (prima +30% e +20%); Ultra aggiunge solo effetti.
+- Roncacircuit più leggero a Telefono e Bassa: alberi più semplici, palazzi con i dettagli solo vicino alla pista, terreno e strade a maglia più larga, vista fino a 1,6 km nella nebbia. Circa il 40% di triangoli e il 20% di chiamate di disegno in meno; sul PC nelle altre qualità non cambia niente. Su telefoni e tablet Roncacircuit è sempre in versione leggera, qualunque qualità scegli. Su telefoni e tablet le qualità Alta e Ultra disegnano al massimo a 1,5 volte la risoluzione dello schermo (prima 2): più fluide, ancora molto più nitide di Telefono.
+  Il pannello resta uguale qualunque circuito scegli. Roncadelle è un circuito solo, «Roncacircuit», con le sue
+  varianti (per ora Classico e Nenni); i record di prima restano.
+
+### Tempi
+- Tempi dei settori, in gara e nel time trial. Ogni pista è divisa in tre settori: sui circuiti di Roncadelle sono quelli
+  veri del circuito, sulle piste a cubetti tre parti uguali. Sotto i tempi del giro ci sono tre riquadri S1, S2 e S3; a ogni
+  settore il tempo compare anche al centro, col distacco.
+- I colori sono quelli della Formula 1. Viola: il migliore della gara fra tutte le auto, oppure nel time trial il tuo
+  migliore di sempre su quella pista. Verde: il tuo migliore della sessione. Giallo: più lento. Barrato: giro già non valido,
+  non conta.
+- Nei risultati ogni giro ha i suoi tre settori, con il migliore di ogni settore in viola e il giro ideale (la somma dei
+  settori migliori). In gara la tabella «I tuoi giri» sta sotto la classifica.
+
+### Guida
+- Controller con «Aiuti allo sterzo: No»: ora l'auto ha la stessa fisica di sempre, solo senza i tre aiuti allo sterzo.
+  Prima, per sbaglio, guidava con la fisica degli avversari.
+- In gara con i danni meccanici, strisciare a lungo contro un muro rovina ruote e sospensioni dal lato che tocca:
+  l'auto tira da quella parte e tiene meno. Una toccata breve non fa quasi niente. Nel time trial niente cambia.
+
+### Telefono
+- Cubo Corse si gioca anche da telefono, iPhone e Android, in orizzontale.
+- Sterzo e pedali si scelgono separatamente nel menu, in Comandi, e si combinano come si vuole:
+  - sterzo a **tasti** (sinistra e destra col pollice sinistro), con la **leva** (nasce dove appoggi il pollice, più lo
+    sposti più sterzi) oppure **inclinando** il telefono come un volante;
+  - pedali a **tasti**, disegnati come pedali veri, oppure col **cursore**: una barra a destra, sopra la tacca gas e sotto
+    freno, tutti e due dosabili.
+- Dopo il via, mentre guidi, i comandi diventano semitrasparenti e le scritte dei pedali spariscono; quando togli le mani
+  dallo schermo tornano del tutto visibili.
+- Gas automatico e freno automatico, ognuno acceso o spento per conto suo: con tutti e due basta sterzare.
+- Una qualità grafica pensata per il telefono, scelta da sola. Sul telefono la risoluzione resta fissa: non scende più
+  fino a rendere l'immagine sgranata.
+- Sui telefoni con lo schermo a 120 Hz il gioco va a 60 fotogrammi al secondo costanti: più regolare, il telefono si
+  scalda meno e consuma meno batteria.
+- Si può aggiungere alla schermata Home: si apre a schermo intero e funziona anche senza rete. Su iPhone e iPad il gioco
+  spiega come fare; se il link si apre dentro Instagram, Facebook o un'altra app, spiega prima come aprirlo in Safari.
+- In classifica i giri fatti col telefono hanno il simbolo del telefono, qualunque comando si usi, nella stessa classifica
+  di tastiera e controller.
+- Il menu si legge e si usa anche sugli schermi piccoli.
+- Le piste si caricano più in fretta, Monza soprattutto.
+- Le auto avversarie costano meno da disegnare: sul telefono resta più margine.
+- Anche gli alberi costano meno da disegnare, a Monza la metà di prima: stessa immagine.
+- I palazzi di Porto pesano circa la metà sul telefono e con la grafica Bassa: da lontano si disegnano più semplici,
+  senza cambiare l'aspetto. Le piste a cubetti si caricano anche un po' più in fretta.
+
+### Grafica
+- Sui circuiti di Roncadelle il pubblico costa circa la metà davanti alle tribune: le ombre degli spettatori si
+  calcolano solo vicino alla telecamera e le persone lontane sono più semplici. Stessa immagine, meno cali in Ultra.
+- In Ultra, sui circuiti di Roncadelle, l'ombreggiatura ambientale (le ombre morbide sotto le auto e alla base di muri e
+  tribune) si calcola dall'immagine già disegnata invece di ridisegnare la scena: un terzo dei triangoli in meno per
+  fotogramma, quasi la stessa immagine.
+- Le ombre delle auto partono da sotto la carrozzeria: prima fra l'auto e la sua ombra restava una striscia di sole e
+  l'auto sembrava sollevata da terra.
+
+### Record
+- I nomi con parolacce o offese non si possono usare: il gioco chiede di sceglierne un altro.
+- Mentre scrivi il nome, sotto la casella compare un avviso se il nome non si può usare.
+- I nomi sono sempre in minuscolo, comunque li scrivi: Rossi, ROSSI e rossi sono lo stesso nome.
+
 ## 1.0.0 — 21 novembre 2026
 
 Prima versione ufficiale.

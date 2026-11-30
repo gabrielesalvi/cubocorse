@@ -4,7 +4,7 @@
 // - maggiore (2.0.0): salti grossi (per esempio i record online).
 // La imposta tools/rilascio.py al momento della pubblicazione (con il tag git vX.Y.Z); «-pre» = non ancora pubblicata.
 // Le novità per chi gioca sono in CHANGELOG.md (pannello «Novità» del menu); le versioni delle piste in data/versioni-piste.json.
-export const VERSIONE = '1.0.0';
+export const VERSIONE = '1.1.0';
 // 27-11: commit pubblicato (lo scrive strumenti/importa.py di cubocorse-sito; vuoto = copia locale): esce nella riga «Cali»,
 // così da ogni misura si capisce con quale versione è stata fatta (anche se l'app sul telefono era rimasta vecchia)
-export const COMMIT = '67ca49c';
+export const COMMIT = '1cf0d54';

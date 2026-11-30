@@ -6,6 +6,16 @@ e quella di prima resta consultabile dalla tendina dei record.
 
 ## Non ancora pubblicato
 
+### Record
+- Schermata dei record a tutto schermo, dal trofeo del menu: per ogni pista, variante e modalità (gara o time trial)
+  la classifica, il tuo giro migliore con i settori migliori e il giro ideale, e tutti i tuoi tentativi. Toccando un
+  tentativo si aprono i suoi giri, anche quelli non validi (senza tempo), con i settori.
+- Nel pannello Pista, sotto ogni variante, il record di gara (bandiera a scacchi) e di time trial (cronometro); gli
+  stessi due record anche sotto le tessere del menu.
+- Nel time trial il ghost si sceglie nella tessera Sessione.
+
+## 1.1.0 — 30 novembre 2026
+
 ### Menu e pausa
 - Menu principale rifatto: l'auto al centro, tre tessere per pista, sessione e atmosfera, e un VIA grande. Tocchi una
   tessera e da destra entra solo quella scelta. Sul telefono non si scorre più e il VIA non copre niente.

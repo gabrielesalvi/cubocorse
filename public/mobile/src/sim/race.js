@@ -169,7 +169,9 @@ export class Race {
       car.dannoOn = this.danniReali; car.dmg = nuoviDanni(); car.distrutta = false; car.ritirato = false;
       this.cars.push(car);
     }
-    if (this.timeTrial) { this.phase = 'gara'; this.started = true; this._rec = []; this._recK = 0; }
+    // campioni del giro del giocatore (ghost): nel time trial e, dal 30-11, anche in gara (la classifica mondiale vuole il ghost)
+    this._rec = []; this._recK = 0;
+    if (this.timeTrial) { this.phase = 'gara'; this.started = true; }
   }
 
   /**
@@ -269,7 +271,7 @@ export class Race {
       car.step(dt, inp, env);
       if (!this.started) { car.vLong = 0; car.vLat = 0; car.r = 0; if (car.gear === -1) car.gear = 1; }  // pacchetto: in griglia il freno non innesta la retro
       if (this.started && !car.finished && car === this.player) this._limiti(car, dt);
-      if (this.timeTrial && car === this.player && car.lap > 0 && (this._recK++ % 4 === 0)) {
+      if (car === this.player && car.lap > 0 && !car.finished && (this._recK++ % 4 === 0)) {
         const L = tr.length;
         this._rec.push([this.time - car.lapStart, car.dist - (car.lap - 1) * L, car.x, car.y, car.z, car.yaw, car.pitch, car.roll + (car.bankRoll || 0), car.delta || 0]);
       }
@@ -297,7 +299,7 @@ export class Race {
             if (valido) car.bestValido = Math.min(car.bestValido ?? Infinity, lt);
             if (car === this.player) (this._validi || (this._validi = [])).push(valido);
             const ev = { t: 'giro', car, tempo: lt, best: lt <= car.best, valido };
-            if (this.timeTrial && car === this.player) { ev.campioni = this._rec; this._rec = []; this._recK = 0; }
+            if (car === this.player) { ev.campioni = this._rec; this._rec = []; this._recK = 0; }
             this.events.push(ev);
           }
           car.lap = lapsDone + 1;

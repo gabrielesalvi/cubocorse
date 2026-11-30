@@ -1,13 +1,12 @@
 // Nomi in classifica (fase 1, 22-11-2026, decisioni di Gabriele):
 // - filtro per parolacce e nomi offensivi: lista in data/nomi-vietati.json (la correggi tu), stesso controllo nel gioco e,
 //   con la classifica mondiale, sul server (lì decide il server);
-// - nome già usato da un altro giocatore: SOLO un avviso, non blocca. Predisposto: finché non c'è il server la risposta è
-//   sempre «libero» (CLASSIFICA = null); con la fase 3 verificaNome chiederà al server.
+// - nome già usato da un altro giocatore: SOLO un avviso, non blocca. Lo dice il server della classifica mondiale (fase 3,
+//   30-11: ui/mondiale.js); senza server la risposta è sempre «libero».
 // Il confronto usa il nome normalizzato (normalizza): minuscole, senza accenti, k→c, j→i, y→i, w→v, ph→f, lettere ripetute
 // ridotte a una. Così CAAAZZO, Kazzo e cazzo sono la stessa parola.
 
-/** indirizzo del server della classifica mondiale (fase 3); null = non c'è ancora */
-export const CLASSIFICA = null;
+import { nomeUsato } from './mondiale.js';
 /** solo per le prove (tests/nome-browser.py): nomi «già usati» finti (chiaveNome), al posto del server */
 export const PROVA = { usati: null };
 
@@ -64,9 +63,6 @@ export async function verificaNome(nome) {
   const vietato = !!controllaNome(nome, L);
   let usato = false;
   if (!vietato && PROVA.usati) usato = PROVA.usati.has(chiaveNome(nome));
-  else if (!vietato && CLASSIFICA) {
-    // fase 3: GET {CLASSIFICA}/nome?n=…&g=<identificativo> → { usato: bool } (il server non dice chi è l'altro giocatore)
-    try { usato = !!(await (await fetch(`${CLASSIFICA}/nome?n=${encodeURIComponent(nome)}`)).json()).usato; } catch { usato = false; }
-  }
+  else if (!vietato) usato = await nomeUsato(nome);   // server della classifica mondiale (il server non dice chi è)
   return { vietato, usato };
 }

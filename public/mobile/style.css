@@ -134,7 +134,6 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; border: 1px soli
 #rtable .pen { color: #ffb02e; font-size: .85em; }
 
 /* record e storico */
-.mrecord { min-height: 40px; }
 .rec-sub { color: var(--mut); font: 600 13px var(--cond); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 6px; }
 .rec-vuoto { color: var(--mut); margin: 4px 0; font-size: 14px; }
 .rec-tab { width: 100%; border-collapse: collapse; font: 600 16px var(--cond); font-variant-numeric: tabular-nums; }
@@ -459,7 +458,6 @@ button.ico svg { width: 24px; height: 24px; }
 .foglio .fb .go { font-size: 26px; }
 .foglio h4 { margin: 16px 0 2px; font: 700 italic 15px var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--acc2); }
 .foglio .link-viewer { display: inline-block; margin: 8px 0 0; }
-.foglio .mrecord .rec-tab td.d { display: none; }
 /* righe delle scelte (pannelli, impostazioni, pausa) */
 .foglio .row, #impcorpo .row { min-height: 54px; border-bottom: 1px solid rgba(255,255,255,.07); gap: 14px; }
 .foglio .row label, #impcorpo .row label { font-size: 15px; color: #d7dbe0; white-space: nowrap; }
@@ -614,3 +612,85 @@ body.in-pausa .no-gara, body.in-pausa:not(.pacchetto) .riga-qual { display: none
 .tsett { width: 100%; border-collapse: collapse; font: 600 16px var(--cond); font-variant-numeric: tabular-nums; }
 .tsett th { text-align: left; color: var(--mut); font-weight: 600; text-transform: uppercase; font-size: 12px; letter-spacing: .06em; padding: 3px 8px; border-bottom: 1px solid var(--line); }
 .tsett td { padding: 3px 8px; border-bottom: 1px solid rgba(255,255,255,.05); }
+
+/* 30-11 (fase 3): classifica mondiale */
+.rec-fonte { display: flex; gap: 6px; margin: 0 0 8px; }
+.rec-fonte button { flex: 1; font: 700 13px var(--cond); letter-spacing: .06em; text-transform: uppercase; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--mut); cursor: pointer; }
+.rec-fonte button.on { background: #ffd23f; border-color: #ffd23f; color: #111; }
+.rec-tab tr.mio td { background: rgba(61,220,132,.13); }
+.rec-tab tr.sep td { color: var(--mut); text-align: center; padding: 0; border: 0; }
+.rec-tot { color: var(--mut); font-size: 12px; margin: 4px 0 0; text-align: right; }
+.rec-offerta { margin: 10px 0 0; padding: 10px; border: 1px solid #ffd23f; border-radius: 10px; font-size: 14px; }
+.rec-offerta .btns { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+.rec-codice { margin: 10px 0 0; color: var(--mut); font-size: 13px; line-height: 1.45; }
+.rec-codice b { color: #fff; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .05em; user-select: all; }
+.rec-codice summary { cursor: pointer; margin-top: 4px; }
+.rec-codice input { font: 600 15px ui-monospace, Menlo, Consolas, monospace; width: 13ch; padding: 5px 8px; margin: 6px 6px 0 0; border-radius: 6px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: #fff; text-transform: uppercase; }
+.rec-codice button { padding: 5px 12px; }
+.rmondo h4 { margin-top: 14px; }
+
+/* 30-11 sera: record in gara e time trial (bandiera a scacchi, cronometro) e schermata dei record */
+.ic-mod { width: 15px; height: 15px; flex: none; vertical-align: -2px; }
+#menu .trec .trm { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-variant-numeric: tabular-nums; }
+#menu .trec .trm small { color: var(--mut); font-size: 11.5px; margin-left: 2px; }
+#menu .trec .trm svg { width: 14px; height: 14px; stroke-width: 1.8; }
+.pvar .vr .vrec { grid-column: 1 / -1; display: flex; gap: 14px; font: 600 normal 13.5px var(--cond); color: #c9ced5; font-variant-numeric: tabular-nums; }
+.pvar .vr .vrec span { display: inline-flex; align-items: center; gap: 4px; }
+.pvar .vr .vrec:empty { display: none; }
+@media (max-height: 500px) { .pvar .vr .vrec { font-size: 12px; gap: 10px; } }
+
+#recordpag { background: #0d0f14; overflow-y: auto; display: none; }
+#recordpag.show { display: block; }
+#recordpag .rp { max-width: 1240px; margin: 0 auto; padding: 14px 18px 30px; width: 100%; box-sizing: border-box; }
+.rp-testa { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rp-testa h2 { margin: 0; font: 800 italic 30px var(--cond); }
+.rp-indietro { font-size: 26px; line-height: 1; width: 44px; height: 44px; border-radius: 12px; }
+.rp-modi { margin-left: auto; display: flex; gap: 6px; }
+.rp-modi button { display: inline-flex; align-items: center; gap: 6px; font: 700 15px var(--cond); letter-spacing: .05em; text-transform: uppercase; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--mut); }
+.rp-modi button .ic-mod { width: 18px; height: 18px; }
+.rp-modi button.on { background: #ffd23f; border-color: #ffd23f; color: #111; }
+.rp-circ { margin: 12px 0 8px; }
+.rp-scelte { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.rp-scelte .seg { flex-wrap: wrap; }
+.rp-vp1 { color: var(--mut); font: 600 14px var(--cond); }
+.rp-corpo { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: "class pers" "class giri"; gap: 14px 22px; align-items: start; }
+.rp-class { grid-area: class; } .rp-pers { grid-area: pers; } .rp-giri { grid-area: giri; }
+.rp-corpo h3 { margin: 0 0 8px; font: 800 italic 20px var(--cond); color: #ffd23f; }
+.rp-corpo section { background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; min-width: 0; }
+.rec-tab td.sf { width: 1%; text-align: right; }
+.rec-tab button.sfida { font: 700 12px var(--cond); letter-spacing: .05em; text-transform: uppercase; padding: 4px 10px; border-radius: 8px; }
+.rp-big { font: 800 italic 30px var(--cond); color: #fff; }
+.rp-big small { display: block; font: 500 13px var(--sans); color: var(--mut); font-style: normal; }
+.rp-sett { display: flex; gap: 14px; flex-wrap: wrap; margin: 8px 0; font: 600 16px var(--cond); font-variant-numeric: tabular-nums; }
+.rp-sett span small { display: block; color: var(--mut); font-size: 11px; letter-spacing: .06em; }
+.rp-sett .ideale { color: #c77dff; }
+.rp-sfide { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.rp-sfide small { width: 100%; color: var(--mut); font: 600 12px var(--cond); letter-spacing: .06em; text-transform: uppercase; }
+.rp-sfide button { padding: 7px 12px; border-radius: 9px; }
+.rp-sfide button:disabled { opacity: .4; }
+.rp-rie { display: flex; gap: 14px; flex-wrap: wrap; color: var(--mut); font-size: 13.5px; margin-bottom: 8px; }
+.rp-rie b { color: #fff; font: 700 17px var(--cond); }
+.rp-ses { border-top: 1px solid rgba(255,255,255,.07); }
+.rp-ses summary { display: flex; gap: 10px; align-items: center; padding: 7px 2px; cursor: pointer; font-size: 13.5px; color: #c9ced5; flex-wrap: wrap; }
+.rp-ses summary .d { color: var(--mut); font-variant-numeric: tabular-nums; }
+.rp-ses summary .t { margin-left: auto; font: 700 16px var(--cond); color: #fff; font-variant-numeric: tabular-nums; }
+.rp-ses summary .c .ic-com { display: inline-flex; vertical-align: middle; }
+.rp-girit { margin: 0 0 8px; font-size: 14px; }
+.rp-girit td.sett { color: var(--mut); }
+.rp-girit td.sett.viola { color: var(--s-viola, #c77dff); }
+.rp-girit td.sett.grigio { color: #666; text-decoration: line-through; }
+.rp-girit tr.me td { background: rgba(255,210,63,.1); }
+.rp-altri { margin-top: 8px; padding: 7px 12px; }
+.rp-nota { color: var(--mut); font-size: 12.5px; margin: 8px 0 0; }
+.rp-piede { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.rp-piede .rec-offerta { width: 100%; box-sizing: border-box; max-width: 720px; }
+@media (max-width: 900px) {
+  .rp-corpo { grid-template-columns: 1fr; grid-template-areas: "pers" "class" "giri"; }
+}
+@media (max-height: 500px) {
+  #recordpag .rp { padding: 8px 12px 20px; }
+  .rp-testa h2 { font-size: 24px; } .rp-indietro { width: 38px; height: 38px; }
+  .rp-modi button { padding: 6px 10px; font-size: 13px; }
+  .rp-circ { margin: 8px 0 6px; }
+  .rp-big { font-size: 24px; }
+}

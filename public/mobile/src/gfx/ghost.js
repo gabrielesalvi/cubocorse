@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { creaVisuale } from './auto.js';
 import { versionePista } from '../ui/versioni.js';
+import { CANALI, datiGhost } from '../sim/ghostdati.js';
 
 const KEY = (pista) => `cubo-corse-ghost-v4|${pista}`;
 const VECCHIE = (pista) => {
@@ -14,8 +15,7 @@ const VECCHIE = (pista) => {
   if (pista.endsWith('@v1')) { const b = pista.slice(0, -3); k.push(`cubo-corse-ghost-v2|${b}|tastiera`, `cubo-corse-ghost-v2|${b}|controller`, `cubo-corse-ghost-v1|${b}|arcade`); }
   return k;
 };
-// canali di un campione: t (s dal via del giro), s (m percorsi nel giro), x, y, z, yaw, beccheggio, rollio, sterzo
-const CANALI = 9, DEC = [3, 2, 2, 2, 2, 3, 3, 3, 3];
+// canali di un campione: sim/ghostdati.js
 
 export function caricaGhost(pista) {
   const ok = (g) => g && Array.isArray(g.dati) && g.dati.length >= CANALI * 10 && Number.isFinite(g.tempo);
@@ -67,11 +67,24 @@ export function liberaSpazio(passo, salvo = null) {
   return tolte;
 }
 
+/** tutti i ghost v4 del browser: [{ pista: 'id@vN', g }] (classifica mondiale: record del dispositivo da mandare) */
+export function elencoGhost() {
+  const out = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const m = localStorage.key(i).match(/^cubo-corse-ghost-v4\|(.+)$/);
+      if (!m) continue;
+      const g = caricaGhost(m[1]);
+      if (g) out.push({ pista: m[1], g });
+    }
+  } catch { /* storage bloccato */ }
+  return out;
+}
+
 /** salva il giro (campioni [[t,s,x,y,z,yaw,pitch,roll,delta], …]); ritorna l'oggetto salvato, o null se lo spazio non basta
  *  nemmeno dopo aver liberato le copie (liberaSpazio) */
 export function salvaGhost(pista, tempo, campioni, info) {
-  const dati = [];
-  for (const c of campioni) for (let k = 0; k < CANALI; k++) dati.push(+c[k].toFixed(DEC[k]));
+  const dati = datiGhost(campioni);
   const g = { tempo, data: new Date().toISOString(), ...info, dati }, testo = JSON.stringify(g);
   const prova = () => {
     localStorage.setItem(KEY(pista), testo);

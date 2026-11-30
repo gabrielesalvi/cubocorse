@@ -1,0 +1,180 @@
+// Classifica mondiale, lato gioco (fase 3, 30-11-2026). Il server è server/worker.js (Cloudflare) o, per le prove,
+// server/locale.mjs su questa macchina. Niente login: al primo invio il gioco crea un giocatore anonimo e tiene nel
+// browser id, segreto e codice di recupero (CUBO-XXXX-XX), che si mostra nel pannello Record per ritrovarsi altrove.
+// Qui niente DOM all'avvio del modulo: lo importa anche il server (attraverso nomi.js).
+
+const KEY = 'cubo-corse-mondiale-v1', KEY_URL = 'cubo-corse-classifica-url';
+/** indirizzo della classifica pubblica (Cloudflare): null finché non c'è il deploy (serve l'ok di Gabriele) */
+export const PUBBLICA = null;
+const ATTESA = 8000;
+
+/** indirizzo del server, o null se la classifica mondiale non c'è.
+ *  ?classifica=URL lo fissa (resta anche per l'app sulla Home), ?classifica=0 lo spegne, ?classifica=1 torna al predefinito.
+ *  Senza: aperto da questa macchina (localhost o Tailscale, porta del gioco) → simulatore locale sulla porta 8787. */
+export function server() {
+  try {
+    const q = new URLSearchParams(location.search).get('classifica');
+    if (q === '1') localStorage.removeItem(KEY_URL);
+    else if (q) localStorage.setItem(KEY_URL, q);
+    const s = localStorage.getItem(KEY_URL);
+    if (s === '0') return null;
+    if (s) return s.replace(/\/+$/, '');
+  } catch { /* storage bloccato */ }
+  const h = location.hostname;
+  if (location.protocol === 'http:' && (h === 'localhost' || h === '127.0.0.1' || /^100\.\d+\.\d+\.\d+$/.test(h))) return `http://${h}:8787`;
+  return PUBBLICA;
+}
+
+function leggi() { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch { return {}; } }
+function scrivi(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* pazienza */ } }
+/** il giocatore di QUESTO server (cambiando server, è un altro giocatore) */
+function io() { const d = leggi(); return d.server === server() ? d : {}; }
+export const idGiocatore = () => io().id || null;
+export const nomeGiocatore = () => io().nome || '';
+export const codiceRecupero = () => io().codice || '';
+
+async function chiama(metodo, via, corpo) {
+  const s = server();
+  if (!s) throw new Error('classifica mondiale spenta');
+  const g = io(), h = { 'Content-Type': 'application/json' };
+  if (g.id) h.Authorization = `Cubo ${g.id}.${g.segreto}`;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ATTESA);
+  try {
+    const r = await fetch(s + via, { method: metodo, headers: h, body: corpo ? JSON.stringify(corpo) : undefined, signal: ctl.signal, cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.errore || `errore ${r.status}`); e.stato = r.status; throw e; }
+    return j;
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('il server non risponde');
+    if (e instanceof TypeError) throw new Error('server non raggiungibile');
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
+/** il giocatore esiste sul server col nome giusto (lo crea al primo invio, cambia il nome se è diverso) */
+export async function assicuraGiocatore(nome) {
+  let g = io();
+  if (!g.id) {
+    const r = await chiama('POST', '/giocatore', { nome });
+    g = { ...g, server: server(), id: r.id, segreto: r.segreto, codice: r.codice, nome: r.nome, inviati: g.inviati || {} };
+    scrivi(g);
+  } else if (nome && nome !== g.nome) {
+    const r = await chiama('POST', '/nome', { nome });
+    g.nome = r.nome; scrivi(g);
+  }
+  return g;
+}
+
+/** manda un giro col suo ghost: { pista, modalita, tempo, nome, comando, auto, meteo, ora, fisica, guida, gioco, ghost } →
+ *  { migliorato, tempo, pos, totale } */
+export async function inviaGiro(v) {
+  const g = await assicuraGiocatore(v.nome);
+  const { nome, ...resto } = v;
+  const r = await chiama('POST', '/tempo', resto);
+  const d = io(); d.inviati = d.inviati || {}; const k = `${v.pista}|${v.modalita}`;
+  if (!(d.inviati[k] <= r.tempo)) d.inviati[k] = r.tempo;
+  scrivi(d);
+  return { ...r, nome: g.nome };
+}
+
+export const classifica = (pista, modalita, n = 10) => chiama('GET', `/classifica?pista=${encodeURIComponent(pista)}&modalita=${modalita}&n=${n}&g=${idGiocatore() || ''}`);
+export const statoServer = () => chiama('GET', '/stato');
+
+/** nome già usato da un ALTRO giocatore? (nomi.js, mentre si scrive) */
+export async function nomeUsato(nome) {
+  if (!server()) return false;
+  try { return !!(await chiama('GET', `/nome?n=${encodeURIComponent(nome)}&g=${idGiocatore() || ''}`)).usato; } catch { return false; }
+}
+
+/** codice di recupero da un altro dispositivo: questo browser diventa quel giocatore */
+export async function recupera(codice) {
+  const r = await chiama('POST', '/recupera', { codice });
+  const vecchio = io();
+  scrivi({ server: server(), id: r.id, segreto: r.segreto, codice: String(codice).toUpperCase().trim(), nome: r.nome, inviati: vecchio.id === r.id ? vecchio.inviati : {} });
+  return r;
+}
+
+/** record del dispositivo che hanno il ghost e non sono ancora sul server (time trial: un ghost per pista).
+ *  `ghost` = elenco { pista: 'id@vN', g } da gfx/ghost.js; `piste` = piste accettate dal server */
+export function daMandare(ghost, piste) {
+  const d = io(), inv = d.inviati || {};
+  return ghost.filter(({ pista, g }) => piste.includes(pista) && !(inv[`${pista}|tempo`] <= g.tempo) && !(d.rifiutati || {})[`${pista}|${g.tempo}`]);
+}
+/** «no grazie» ai record del dispositivo: non si chiede più finché non ne arriva uno nuovo */
+export function segnaRifiutati(lista) {
+  if (!server()) return;
+  const d = io(); d.server = server(); d.rifiutati = d.rifiutati || {};
+  for (const { pista, g } of lista) d.rifiutati[`${pista}|${g.tempo}`] = 1;
+  scrivi(d);
+}
+
+// ------------------------------------------------------------------ 30-11 sera: sessioni, storico, record, sfide
+const KEY_CODA = 'cubo-corse-mondiale-coda', MAX_CODA = 30;
+const leggiCoda = () => { try { return JSON.parse(localStorage.getItem(KEY_CODA) || '[]'); } catch { return []; } };
+const scriviCoda = (c) => { try { localStorage.setItem(KEY_CODA, JSON.stringify(c.slice(-MAX_CODA))); } catch { /* spazio pieno: si perde */ } };
+export const sessioniInCoda = () => leggiCoda().filter((x) => x.server === server()).length;
+
+/** una sessione intera (tutti i giri, validi e no; ghost del giro valido migliore). Se il server non risponde resta in coda
+ *  e parte al prossimo invio o a mandaCoda(). → risposta del server, oppure { inCoda: true } */
+export async function inviaSessione(v) {
+  try {
+    const r = await mandaUna(v);
+    mandaCoda();
+    return r;
+  } catch (e) {
+    if (e.stato) throw e;                 // il server ha risposto di no: non serve riprovare
+    const c = leggiCoda(); c.push({ server: server(), v }); scriviCoda(c);
+    return { inCoda: true, motivo: e.message };
+  }
+}
+async function mandaUna(v) {
+  const { nome, ...resto } = v;
+  const g = await assicuraGiocatore(nome);
+  const r = await chiama('POST', '/sessione', resto);
+  if (r.tempo != null) { const d = io(); d.inviati = d.inviati || {}; const k = `${v.pista}|${v.modalita}`; if (!(d.inviati[k] <= r.tempo)) d.inviati[k] = r.tempo; scrivi(d); }
+  _record = null;
+  return { ...r, nome: g.nome };
+}
+let _mandando = false;
+/** manda le sessioni rimaste in coda (all'avvio e dopo ogni invio riuscito); ritorna quante ne ha mandate */
+export async function mandaCoda() {
+  if (_mandando || !server()) return 0;
+  _mandando = true;
+  let fatte = 0;
+  try {
+    for (;;) {
+      const c = leggiCoda(), i = c.findIndex((x) => x.server === server());
+      if (i < 0) break;
+      try { await mandaUna(c[i].v); } catch (e) { if (!e.stato) break; }   // rifiutata dal server: si toglie lo stesso
+      const d = leggiCoda(); const j = d.findIndex((x) => x.server === server() && JSON.stringify(x.v) === JSON.stringify(c[i].v));
+      if (j >= 0) d.splice(j, 1);
+      scriviCoda(d); fatte++;
+    }
+  } finally { _mandando = false; }
+  return fatte;
+}
+
+/** i tuoi tentativi su una pista e modalità (solo i tuoi, col tuo segreto); null se non sei ancora un giocatore */
+export async function storico(pista, modalita, prima) {
+  if (!idGiocatore()) return null;
+  return chiama('GET', `/storico?pista=${encodeURIComponent(pista)}&modalita=${modalita}${prima ? `&prima=${prima}` : ''}`);
+}
+
+let _record = null, _recordT = 0;
+/** record del mondo di tutte le piste { 'pista@vN': { gara, tempo } } (cache 60 s) */
+export async function recordMondiali(forza = false) {
+  if (!server()) return null;
+  if (!forza && _record && Date.now() - _recordT < 60000) return _record;
+  _record = (await chiama('GET', '/record')).record; _recordT = Date.now();
+  return _record;
+}
+/** record già scaricati (senza aspettare), o null */
+export const recordInCache = () => _record;
+
+/** ghost da sfidare: tipo 'campione' | 'sopra' | 'mio' | 'pos' (con pos). → { tempo, nome, pos, specId, specIdx, livery, dati, modalita } */
+export function ghostMondo({ pista, modalita = 'tempo', tipo = 'campione', pos = 1 }) {
+  const g = idGiocatore() || '', base = `/ghost?pista=${encodeURIComponent(pista)}&modalita=${modalita}`;
+  if (tipo === 'mio') return chiama('GET', `${base}&mio=1&g=${g}`);
+  if (tipo === 'sopra') return chiama('GET', `${base}&sopra=1&g=${g}`);
+  return chiama('GET', `${base}&pos=${tipo === 'campione' ? 1 : pos}`);
+}

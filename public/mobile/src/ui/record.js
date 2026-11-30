@@ -34,6 +34,10 @@ const ICONE = {
   controller: '<svg viewBox="0 0 24 16" width="20" height="13" aria-hidden="true"><path d="M7 2h10c3 0 5 2.5 5.6 6.5.5 3.4-.6 5.5-2.4 5.5-1.5 0-2.4-1.3-3.4-2.8H7.2C6.2 12.7 5.3 14 3.8 14 2 14 .9 11.9 1.4 8.5 2 4.5 4 2 7 2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M6.5 6v4M4.5 8h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="16.5" cy="6.8" r="1.1" fill="currentColor"/><circle cx="18.8" cy="9.2" r="1.1" fill="currentColor"/></svg>',
   telefono: '<svg viewBox="0 0 24 16" width="20" height="13" aria-hidden="true"><rect x="2" y="2.5" width="20" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M19 6.2v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="5" cy="8" r=".9" fill="currentColor"/></svg>',
 };
+/** 30-11 sera: simboli delle modalità (bandiera a scacchi = gara, cronometro = time trial) */
+export const ICONA_GARA = '<svg class="ic-mod" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 4h14v9H5z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 4h3.5v3H5zM12 4h3.5v3H12zM8.5 7H12v3H8.5zM15.5 7H19v3h-3.5zM5 10h3.5v3H5zM12 10h3.5v3H12z" fill="currentColor" stroke="none"/></svg>';
+export const ICONA_TEMPO = '<svg class="ic-mod" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 13.5V9.5M10 2.5h4M18.2 6.6l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+export const iconaModalita = (m) => (m === 'tempo' ? ICONA_TEMPO : ICONA_GARA);
 export const iconaComando = (c) => { c = comandoNorm(c); return ICONE[c] ? `<span class="ic-com" title="${COMANDI[c]}">${ICONE[c]}</span>` : ''; };
 
 function migraV1() {
@@ -140,6 +144,17 @@ export function htmlBoard(b, evidenzia = -1, righe = MAX_BOARD) {
   return `<table class="rec-tab">${b.slice(0, righe).map((r, i) => `<tr class="${i === evidenzia ? 'nuovo' : ''}${i === 0 ? ' primo' : ''}">
     <td class="r">${ord[i]}</td><td class="n">${esc(String(r.nome || '').toLocaleLowerCase('it'))}</td><td class="t">${fmt(r.tempo)}</td><td class="c">${iconaComando(r.comando)}</td>
     <td class="a">${esc(r.auto || '')}</td><td class="m" title="${esc(r.meteo || '')}">${METEO_ICONA[r.meteo] || ''}</td><td class="d" title="${esc(r.gioco ? `Cubo Corse ${r.gioco}` : 'prima della 1.0')}">${esc((r.data || '').slice(0, 10))}</td></tr>`).join('')}</table>`;
+}
+
+/** classifica mondiale (risposta di /classifica): come htmlBoard, con la posizione vera; la tua riga sotto se sei fuori dai
+ *  primi. `evidenzia` = evidenzia la tua riga (record appena mandato) */
+export function htmlMondiale(c, evidenzia = false, sfida = false) {
+  if (!c.righe.length) return '<p class="rec-vuoto">Ancora nessun tempo nel mondo su questa pista. Il primo giro pulito è tuo.</p>';
+  const riga = (r) => `<tr class="${r.mio ? 'mio' : ''}${r.mio && evidenzia ? ' nuovo' : ''}${r.pos === 1 ? ' primo' : ''}">
+    <td class="r">${r.pos}°</td><td class="n">${esc(r.nome)}</td><td class="t">${fmt(r.tempo)}</td><td class="c">${iconaComando(r.comando)}</td>
+    <td class="a">${esc(r.auto || '')}</td><td class="m" title="${esc(r.meteo || '')}">${METEO_ICONA[r.meteo] || ''}</td><td class="d">${esc((r.data || '').slice(0, 10))}</td>${sfida ? `<td class="sf">${r.ghost && !r.mio ? `<button class="sfida" data-pos="${r.pos}" title="Sfida il ghost di ${esc(r.nome)} in time trial">Sfida</button>` : ''}</td>` : ''}</tr>`;
+  const fuori = c.mio && !c.righe.some((r) => r.mio) ? `<tr class="sep"><td colspan="${sfida ? 8 : 7}">…</td></tr>${riga(c.mio)}` : '';
+  return `<table class="rec-tab mondo">${c.righe.map(riga).join('')}${fuori}</table><div class="rec-tot">${c.totale} ${c.totale === 1 ? 'pilota' : 'piloti'} nel mondo</div>`;
 }
 
 export function htmlStorico(lista, nomiPiste) {

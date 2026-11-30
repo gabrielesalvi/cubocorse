@@ -39,7 +39,7 @@
       <div class="logo">CUBO<span>CORSE</span></div>
       <div class="mtop">
         <button id="bnovita" data-act="novita" class="link mnovita" title="Le novità di questa versione">Novità</button>
-        <button class="ico" data-foglio="record" aria-label="Record" title="Record e storico delle gare"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></button>
+        <button class="ico" data-act="record" aria-label="Record" title="Record, i tuoi giri e storico delle gare"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></button>
         <button class="ico" data-act="impostazioni" aria-label="Impostazioni" title="Impostazioni"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       </div>
     </header>
@@ -47,7 +47,7 @@
       <button class="tessera" data-foglio="pista"><span class="tic trk" id="tpistaic"></span><span class="ttx"><small id="tpistat">Pista</small><b id="tpista"></b></span><i>›</i></button>
       <button class="tessera" data-foglio="sessione"><span class="tic"><svg viewBox="0 0 24 24"><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></svg></span><span class="ttx"><small>Sessione</small><b id="tsess"></b></span><i>›</i></button>
       <button class="tessera" data-foglio="atmosfera"><span class="tic"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M2.5 8H1M3.6 3.6l1 1M14.4 3.6l-1 1M18 18a4 4 0 0 0 0-8 5 5 0 0 0-9.6 1.5A3.5 3.5 0 0 0 9 18z"/></svg></span><span class="ttx"><small>Atmosfera</small><b id="tatm"></b></span><i>›</i></button>
-      <button class="trec" data-foglio="record" id="trec"></button>
+      <button class="trec" data-act="record" id="trec"></button>
     </section>
     <section class="garage">
       <div class="vetrina">
@@ -91,7 +91,7 @@
         <div class="row"><label>Modalità</label><div class="seg" id="modo"></div></div>
         <div class="row solo-gara"><label>Giri</label><div class="stepper" data-k="laps" data-min="1" data-max="20"><button data-step="-1">−</button><b id="laps">3</b><button data-step="1">+</button></div></div>
         <div class="row solo-gara"><label>Avversari</label><div class="seg" id="diff"></div></div>
-        <div class="row solo-tempo"><label>Ghost del giro migliore</label><div class="seg" id="ghost"></div></div>
+        <div class="row solo-tempo"><label>Ghost da sfidare</label><div class="seg" id="ghost"></div></div>
         <p class="nota solo-tempo">Si parte 200 m prima dell'ultima curva e il cronometro scatta sul traguardo, già lanciati. Danni spenti.</p>
         <h4 class="solo-gara">Regole della gara</h4>
         <div class="row solo-gara"><label>Auto in gara</label><div class="stepper" data-k="nAuto" data-min="1" data-max="10"><button data-step="-1">−</button><b>10</b><button data-step="1">+</button></div></div>
@@ -108,13 +108,6 @@
         <div class="row"><label>Meteo</label><div class="seg" id="meteo"></div></div>
       </div>
       <div class="fb"><button data-act="chiudiFoglio">Fatto</button><button class="go" data-act="via">VIA!</button></div>
-    </aside>
-    <aside class="foglio" data-f="record">
-      <div class="ft"><h3>Record</h3><button class="ico" data-act="chiudiFoglio" aria-label="Chiudi">✕</button></div>
-      <div class="fc">
-        <div id="mrecord" class="mrecord"></div>
-        <button data-act="storico" class="link">Storico delle gare</button>
-      </div>
     </aside>
   </div>
 
@@ -182,7 +175,7 @@
         <div><label>Migliore</label><b id="hbest">—</b></div>
         <div><label>Ultimo</label><b id="hlast">—</b></div>
         <div id="hpenrow" class="hidden"><label>Penalità</label><b id="hpen">+0 s</b></div>
-        <div id="hdeltarow" class="hidden"><label>Ghost</label><b id="hdelta">—</b></div>
+        <div id="hdeltarow" class="hidden"><label id="hdeltalab">Ghost</label><b id="hdelta">—</b></div>
       </div>
       <div id="hsett" class="hsett" aria-label="Settori"></div>
       <div id="hinval" class="hidden">⚠ Giro non valido</div>
@@ -266,6 +259,9 @@
   <div id="padcfg" class="screen dim"><div class="panel wide pad"></div></div>
 
   <!-- storico delle gare -->
+  <!-- 30-11 sera: schermata dei record (src/ui/paginarecord.js) -->
+  <div id="recordpag" class="screen"></div>
+
   <div id="storico" class="screen dim">
     <div class="panel wide">
       <h2>Storico delle gare</h2>
@@ -290,6 +286,7 @@
       <table id="rtable"></table>
       <div id="rsett"></div>
       <div id="rrecord" class="rrecord"></div>
+      <div id="rmondo" class="rrecord rmondo"></div>
       <div class="btns"><button data-act="restart" class="go">Rigioca</button><button data-act="menu">Menu principale</button></div>
     </div>
   </div>

@@ -70,6 +70,13 @@ html = (DEST / 'index.html').read_text(encoding='utf-8')
 if GOOGLE not in html:
     raise SystemExit('index.html del gioco è cambiato: aggiorna il blocco GOOGLE in questo script')
 html = html.replace(GOOGLE, TESTA)
+# 30-11 (Gabriele: «Cloudflare Web Analytics ok»): visite senza cookie. Il codice del sito di analytics (pubblico: finisce
+# nella pagina) sta in risorse/cloudflare-web-analytics.txt; senza il file niente script.
+CFWA = RISORSE / 'cloudflare-web-analytics.txt'
+if CFWA.exists() and CFWA.read_text().strip():
+    tok = CFWA.read_text().strip()
+    if not __import__('re').fullmatch(r'[0-9a-f]{32}', tok): raise SystemExit('risorse/cloudflare-web-analytics.txt: codice non valido')
+    html = html.replace('</head>', f'''  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{{"token": "{tok}"}}'></script>\n</head>''', 1)
 if sotto: html = html.replace('<title>Cubo Corse</title>', '<title>Cubo Corse · prova</title>\n  <meta name="robots" content="noindex" />', 1)
 (DEST / 'index.html').write_text(html, encoding='utf-8')
 if not sotto: (DEST / 'CNAME').write_text(DOMINIO + '\n')

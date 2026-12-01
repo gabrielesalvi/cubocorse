@@ -1,6 +1,7 @@
 """Prepara public/ con la versione giocabile di Cubo Corse, servita su https://cubocorse.gabrielesalvi.com
 
 Uso: ~/.openclaw/.venv/bin/python3 strumenti/importa.py              → la versione principale in public/
+     ~/.openclaw/.venv/bin/python3 strumenti/importa.py --rev v1.1.0      → la versione principale da un tag preciso
      ~/.openclaw/.venv/bin/python3 strumenti/importa.py --sotto mobile → una copia di prova in public/mobile/
        (22-11, Gabriele: prove dal telefono senza Tailscale su https://cubocorse.gabrielesalvi.com/mobile/; la versione
        principale resta quella pubblicata, la copia di prova non va sui motori di ricerca)
@@ -41,9 +42,11 @@ TESTA = '''  <meta name="description" content="Cubo Corse: gioco di corse GT nel
   <link rel="stylesheet" href="fonts/fonts.css" />
 '''
 
-commit = subprocess.run(['git', '-C', str(ORIGINE), 'rev-parse', '--short', 'HEAD'],
+# 01-12: --rev v1.1.0 = un commit o un tag preciso del gioco (per ripubblicare la versione rilasciata senza il lavoro nuovo)
+REV = sys.argv[sys.argv.index('--rev') + 1] if '--rev' in sys.argv else 'HEAD'
+commit = subprocess.run(['git', '-C', str(ORIGINE), 'rev-parse', '--short', REV + '^{commit}'],
                         check=True, capture_output=True, text=True).stdout.strip()
-archivio = subprocess.run(['git', '-C', str(ORIGINE), 'archive', '--format=tar', 'HEAD'],
+archivio = subprocess.run(['git', '-C', str(ORIGINE), 'archive', '--format=tar', REV],
                           check=True, capture_output=True).stdout
 
 if sotto:

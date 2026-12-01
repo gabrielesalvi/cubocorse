@@ -6,6 +6,9 @@ e quella di prima resta consultabile dalla tendina dei record.
 
 ## Non ancora pubblicato
 
+### Privacy
+- Nuova pagina con l'informativa sulla privacy, dalle Impostazioni › Info: cosa resta nel browser, come si contano le visite, cosa salverà la classifica mondiale e come farsi cancellare.
+
 ### Record
 - Schermata dei record a tutto schermo, dal trofeo del menu: per ogni pista, variante e modalità (gara o time trial)
   la classifica, il tuo giro migliore con i settori migliori e il giro ideale, e tutti i tuoi tentativi. Toccando un

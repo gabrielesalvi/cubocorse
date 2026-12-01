@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy · Cubo Corse</title>
+  <meta name="description" content="Informativa sulla privacy di Cubo Corse: cosa resta sul tuo dispositivo, come si contano le visite, cosa salva la classifica mondiale." />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <!-- 01-12-2026 (Gabriele: «ok per la pagina privacy»). Font locali sul sito (fonts/), altrimenti quelli di sistema. -->
+  <link rel="stylesheet" href="fonts/fonts.css" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --sfondo: #07090c; --carta: #10131a; --testo: #f3f4f6; --testo2: #a7afba; --linea: rgba(255,255,255,.12);
+      --acc: #ff3b2f; --link: #ffd23f;
+      --cond: 'Barlow Condensed', 'Arial Narrow', sans-serif; --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    }
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) { color-scheme: light; --sfondo: #f4f4f2; --carta: #ffffff; --testo: #0d0f12; --testo2: #4c535c; --linea: #e1e0db; --link: #b4281f; }
+    }
+    :root[data-theme="light"] { color-scheme: light; --sfondo: #f4f4f2; --carta: #ffffff; --testo: #0d0f12; --testo2: #4c535c; --linea: #e1e0db; --link: #b4281f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--sfondo); color: var(--testo); font: 16px/1.6 var(--sans); }
+    main { max-width: 720px; margin: 0 auto; padding: 28px 16px 56px; }
+    .logo { font: 800 italic 26px var(--cond); letter-spacing: .03em; color: var(--testo); text-decoration: none; }
+    .logo span { color: var(--acc); }
+    h1 { font: 800 italic 44px/1.05 var(--cond); margin: 18px 0 6px; letter-spacing: .01em; }
+    h2 { font: 700 italic 26px/1.15 var(--cond); margin: 34px 0 8px; letter-spacing: .01em; }
+    .data { color: var(--testo2); margin: 0 0 22px; font-size: 14px; }
+    .breve { background: var(--carta); border: 1px solid var(--linea); border-left: 4px solid var(--acc); border-radius: 12px; padding: 14px 18px; }
+    .breve ul { margin: 6px 0 0; padding-left: 20px; }
+    li { margin: 4px 0; }
+    p, ul { margin: 8px 0; }
+    a { color: var(--link); text-underline-offset: 2px; }
+    .nota { color: var(--testo2); font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 10px 0; }
+    th, td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--linea); }
+    th { color: var(--testo2); font-weight: 600; font-size: 13px; }
+    footer { margin-top: 40px; color: var(--testo2); font-size: 14px; border-top: 1px solid var(--linea); padding-top: 14px; }
+    @media (max-width: 520px) { h1 { font-size: 36px; } table, thead, tbody, tr, th, td { display: block; } thead { display: none; } td { border: 0; padding: 2px 0; } tr { border-bottom: 1px solid var(--linea); padding: 8px 0; } td:first-child { font-weight: 600; } }
+  </style>
+</head>
+<body>
+<main>
+  <a class="logo" href="./">CUBO<span>CORSE</span></a>
+  <h1>Privacy</h1>
+  <p class="data">Aggiornata il 1° dicembre 2026</p>
+
+  <div class="breve">
+    <strong>In breve</strong>
+    <ul>
+      <li>Per giocare non serve nessun account, nessuna email, nessun nome vero.</li>
+      <li>Record, ghost, impostazioni e statistiche restano nel tuo browser.</li>
+      <li>Le visite al sito si contano con Cloudflare Web Analytics, senza cookie e senza seguirti da un sito all'altro.</li>
+      <li>Niente pubblicità, niente profilazione, niente dati venduti o ceduti a nessuno.</li>
+    </ul>
+  </div>
+
+  <h2>Chi è il titolare</h2>
+  <p>Cubo Corse è un progetto personale di <strong>Gabriele Salvi</strong>, che è il titolare del trattamento.
+    Per qualunque domanda o richiesta: <a href="mailto:salvigab25@gmail.com">salvigab25@gmail.com</a>.</p>
+
+  <h2>Cosa resta sul tuo dispositivo</h2>
+  <p>Il gioco salva nella memoria del browser (localStorage) quello che serve per farlo funzionare:</p>
+  <ul>
+    <li>impostazioni (grafica, comandi, audio, controller);</li>
+    <li>record, ghost dei giri migliori, settori e storico delle gare;</li>
+    <li>le statistiche del tuo pilota (km, tempo alla guida, auto e circuito preferiti…);</li>
+    <li>un numero casuale che cambia ogni mese, usato solo per le statistiche anonime descritte sotto.</li>
+  </ul>
+  <p>Questi dati non sono cookie e non lasciano il dispositivo, salvo quanto descritto più avanti.
+    Li puoi cancellare quando vuoi cancellando i dati del sito dalle impostazioni del browser
+    (perdi anche record e ghost).</p>
+
+  <h2>Le visite al sito</h2>
+  <p>Per sapere quante persone visitano il sito uso <strong>Cloudflare Web Analytics</strong> (Cloudflare, Inc.).
+    Conta le pagine viste, da quale sito si arriva, il paese, il tipo di browser e di dispositivo e i tempi di caricamento.
+    Non usa cookie né altri sistemi per riconoscerti fra una visita e l'altra, e Cloudflare dichiara di non usare questi dati per
+    profilare i visitatori. Vedo solo numeri aggregati.
+    Dettagli: <a href="https://www.cloudflare.com/it-it/privacypolicy/" rel="noopener">informativa di Cloudflare</a>.</p>
+  <p>Il sito è ospitato su <strong>GitHub Pages</strong> (GitHub, Inc.), che come ogni servizio di hosting registra
+    gli accessi, compreso l'indirizzo IP, per sicurezza e funzionamento.
+    Dettagli: <a href="https://docs.github.com/it/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">informativa di GitHub</a>.</p>
+
+  <h2>Classifica mondiale e statistiche d'uso</h2>
+  <p class="nota">Queste due funzioni non sono ancora attive. Le descrivo già qui perché arriveranno insieme.</p>
+  <p><strong>Classifica mondiale.</strong> Se mandi un tuo tempo, il server del gioco salva:</p>
+  <table>
+    <thead><tr><th>Cosa</th><th>Chi lo vede</th></tr></thead>
+    <tbody>
+      <tr><td>il nome da pilota che scegli tu</td><td>tutti, in classifica</td></tr>
+      <tr><td>il tempo migliore per pista e modalità, con auto, comando e il ghost di quel giro</td><td>tutti, in classifica (il ghost si può sfidare)</td></tr>
+      <tr><td>lo storico delle partite e dei giri, validi e non, e le statistiche del pilota</td><td>solo tu</td></tr>
+      <tr><td>un identificativo casuale e un codice segreto, salvati anche nel tuo browser, e il codice di recupero «CUBO-…»</td><td>solo tu (il server tiene del segreto e del codice solo un'impronta, da cui non si risale)</td></tr>
+    </tbody>
+  </table>
+  <p>Non usare il tuo nome e cognome come nome da pilota: basta un soprannome.</p>
+  <p><strong>Statistiche anonime d'uso.</strong> A inizio e fine partita il gioco manda: pista, modalità, comando, qualità grafica,
+    fps medi, durata, km, tipo di dispositivo (PC, telefono, tablet), sistema operativo e versione del gioco, insieme al numero casuale del mese.
+    Non c'è il nome né altro che ti identifichi: serve solo a contare quante persone giocano e su quali dispositivi il gioco va lento.
+    Questi dati si cancellano dopo 13 mesi.</p>
+  <p><strong>Indirizzo IP.</strong> Il server non salva l'indirizzo IP. Per fermare gli abusi (per esempio troppi tempi mandati in un minuto)
+    ne tiene un'impronta (da cui non si risale all'indirizzo) che si cancella dopo un'ora.</p>
+  <p>Il server del gioco gira su <strong>Cloudflare</strong> (Workers e database D1).
+    I dati della classifica restano finché giochi, oppure finché non chiedi di cancellarli.</p>
+
+  <h2>Perché e su quale base</h2>
+  <ul>
+    <li><strong>Visite e statistiche anonime:</strong> interesse legittimo a capire quanta gente usa il gioco e a migliorarlo
+      (art. 6.1.f del GDPR), con dati ridotti al minimo e senza cookie.</li>
+    <li><strong>Classifica mondiale:</strong> è un servizio che chiedi tu mandando un tempo (art. 6.1.b del GDPR).</li>
+    <li><strong>Sicurezza del sito e del server:</strong> interesse legittimo (art. 6.1.f).</li>
+  </ul>
+  <p>Cloudflare e GitHub sono aziende con sede negli Stati Uniti. Aderiscono al Data Privacy Framework UE–USA,
+    che il GDPR riconosce come garanzia adeguata per il trasferimento dei dati.</p>
+
+  <h2>I tuoi diritti</h2>
+  <p>Puoi chiedere di vedere, correggere o cancellare i tuoi dati e opporti al loro uso.
+    Scrivi a <a href="mailto:salvigab25@gmail.com">salvigab25@gmail.com</a> indicando il tuo nome da pilota
+    o il codice di recupero: cancello tutto (nome, tempi, ghost, storico) entro 30 giorni.
+    Se pensi che i tuoi dati siano trattati male puoi rivolgerti al
+    <a href="https://www.garanteprivacy.it" rel="noopener">Garante per la protezione dei dati personali</a>.</p>
+
+  <footer>Cubo Corse · un progetto di Gabriele Salvi · <a href="./">torna al gioco</a></footer>
+</main>
+</body>
+</html>

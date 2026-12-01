@@ -713,4 +713,5 @@ body.in-pausa .no-gara, body.in-pausa:not(.pacchetto) .riga-qual { display: none
 .pil-tab td.num, .pil-tab th.num { text-align: right; }
 .pil-tab td { font-size: 14px; }
 #impostazioni .privacy { color: var(--mut); font-size: 13px; line-height: 1.45; margin: 10px 0; }
+#impostazioni .privacy a { color: var(--acc2); white-space: nowrap; }
 @media (max-height: 500px) { .pil-tile b { font-size: 24px; } .pil-kpi { margin: 8px 0; } }

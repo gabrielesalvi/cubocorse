@@ -271,6 +271,8 @@ export class Race {
       car.step(dt, inp, env);
       if (!this.started) { car.vLong = 0; car.vLat = 0; car.r = 0; if (car.gear === -1) car.gear = 1; }  // pacchetto: in griglia il freno non innesta la retro
       if (this.started && !car.finished && car === this.player) this._limiti(car, dt);
+      // 30-11 (statistiche del pilota): strada percorsa, tempo alla guida e velocità massima del giocatore, finché corre
+      if (this.started && !car.finished && car === this.player) { const v = car.speed; car.odo = (car.odo || 0) + v * dt; car.tGuida = (car.tGuida || 0) + dt; if (v > (car.vmax || 0)) car.vmax = v; }
       if (car === this.player && car.lap > 0 && !car.finished && (this._recK++ % 4 === 0)) {
         const L = tr.length;
         this._rec.push([this.time - car.lapStart, car.dist - (car.lap - 1) * L, car.x, car.y, car.z, car.yaw, car.pitch, car.roll + (car.bankRoll || 0), car.delta || 0]);
@@ -467,6 +469,7 @@ export class Race {
 
   _penalita(car, sec, motivo) {
     car.pen += sec;
+    car.nPen = (car.nPen || 0) + 1;
     this.events.push({ t: 'penalita', car, sec, motivo, tot: car.pen });
   }
 

@@ -11,6 +11,8 @@ import * as MON from './mondiale.js';
 import { fmt, raggruppaCircuiti, outlineSVG } from './ui.js';
 import { storiaPista, chiaveRecord } from './versioni.js';
 import { elencoGhost } from '../gfx/ghost.js';
+import * as PIL from './pilota.js';
+import { preferito, serie } from '../sim/statistiche.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -36,9 +38,18 @@ export class PaginaRecord {
     this.sel = this.scomponi(pistaId || a.pistaId()) || { tId: t.id, ver: a.versione(t) };
     this.modalita = modalita === 'gara' || modalita === 'tempo' ? modalita : a.settings.modo === 'tempo' ? 'tempo' : 'gara';
     this.v = null;
+    this.vista = 'record';
     this.el.classList.add('show');
     this.scriviIndirizzo();
     this.render();
+  }
+  /** 30-11 notte: le statistiche del pilota (#pilota) */
+  apriPilota() {
+    if (!this.sel) { const t = this.app.pista(); this.sel = { tId: t.id, ver: this.app.versione(t) }; this.modalita = this.app.settings.modo === 'tempo' ? 'tempo' : 'gara'; }
+    this.vista = 'pilota';
+    this.el.classList.add('show');
+    history.replaceState(null, '', `${location.pathname}${location.search}#pilota`);
+    this.renderPilota();
   }
   chiudi() {
     this.el.classList.remove('show');
@@ -46,11 +57,12 @@ export class PaginaRecord {
   }
   /** #record/<pista>/<modalità> all'avvio o se cambia l'indirizzo */
   daIndirizzo() {
+    if (location.hash === '#pilota') { if (this.app.mode === 'menu' && !(this.aperta && this.vista === 'pilota')) this.apriPilota(); return; }
     const m = location.hash.match(/^#record(?:\/([\w-]+))?(?:\/(gara|tempo))?/);
-    if (m && this.app.mode === 'menu') { if (!this.aperta || this.pistaId() !== m[1] || this.modalita !== m[2]) this.apri(m[1], m[2]); }
+    if (m && this.app.mode === 'menu') { if (!this.aperta || this.vista === 'pilota' || this.pistaId() !== m[1] || this.modalita !== m[2]) this.apri(m[1], m[2]); }
     else if (!m && this.aperta) this.chiudi();
   }
-  scriviIndirizzo() { history.replaceState(null, '', `${location.pathname}${location.search}#record/${this.pistaId()}/${this.modalita}`); }
+  scriviIndirizzo() { if (this.vista === 'pilota') return; history.replaceState(null, '', `${location.pathname}${location.search}#record/${this.pistaId()}/${this.modalita}`); }
 
   /** «roncadelle-nenni-B» → { tId: 'roncadelle-nenni', ver: 'B' }; «monza» → { tId: 'monza', ver: '' } */
   scomponi(id) {
@@ -71,7 +83,7 @@ export class PaginaRecord {
     const storia = this.storia(), att = this.versioneAttuale(), v = this.v ?? att, server = !!MON.server();
     const data = (d) => (d ? ` · dal ${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}` : '');
     this.el.innerHTML = `<div class="rp">
-      <div class="rp-testa"><button class="rp-indietro" aria-label="Indietro">‹</button><h2>Record</h2>
+      <div class="rp-testa"><button class="rp-indietro" aria-label="Indietro">‹</button><h2>Record</h2><button class="rp-apilota">Il tuo pilota</button>
         <div class="rp-modi" role="tablist">${['gara', 'tempo'].map((m) => `<button data-m="${m}" class="${m === this.modalita ? 'on' : ''}">${iconaModalita(m)}${MODI[m]}</button>`).join('')}</div></div>
       <div class="rp-circ ctabs">${circuiti.map((x) => `<button class="ctab${x === c ? ' sel' : ''}" data-c="${esc(x.id)}">${outlineSVG((x.piste.find((p) => p.id === this.sel.tId) || x.piste[0]).outline)}<b>${esc(x.nome)}</b></button>`).join('')}</div>
       <div class="rp-scelte">
@@ -89,6 +101,7 @@ export class PaginaRecord {
       <div class="rp-piede"></div></div>`;
     const E = this.el, q = (s) => E.querySelector(s), qa = (s) => E.querySelectorAll(s);
     q('.rp-indietro').onclick = () => this.chiudi();
+    q('.rp-apilota').onclick = () => this.apriPilota();
     qa('.rp-modi button').forEach((b) => { b.onclick = () => { this.modalita = b.dataset.m; this.scriviIndirizzo(); this.render(); }; });
     qa('.rp-circ .ctab').forEach((b) => { b.onclick = () => { const x = circuiti.find((y) => y.id === b.dataset.c); const p = x.piste.find((y) => y.id === this.app.settings.varianteCirc?.[x.id]) || x.piste[0]; this.sel = { tId: p.id, ver: p.mondo === 'pacchetto' ? (this.sel.ver && p.versioni.some((z) => z.k === this.sel.ver) ? this.sel.ver : p.versioni.at(-1).k) : '' }; this.v = null; this.scriviIndirizzo(); this.render(); }; });
     qa('.rp-var button').forEach((b) => { b.onclick = () => { const p = this.app.piste.find((y) => y.id === b.dataset.t); this.sel = { tId: p.id, ver: p.versioni?.some((z) => z.k === this.sel.ver) ? this.sel.ver : p.versioni?.at(-1).k || '' }; this.v = null; this.scriviIndirizzo(); this.render(); }; });
@@ -207,6 +220,68 @@ export class PaginaRecord {
       this.app.toast(`${fatti} record mandati alla classifica mondiale${no.length ? `, ${no.length} no` : ''}`);
       this.render();
     };
+  }
+
+  /** statistiche del pilota: tutti i dispositivi (dal server) o questo dispositivo */
+  async renderPilota() {
+    const tok = ++this.tok;
+    this.el.innerHTML = `<div class="rp rp-pil"><div class="rp-testa"><button class="rp-indietro" aria-label="Indietro">‹</button><h2>Il tuo pilota</h2><button class="rp-arecord">Record delle piste</button></div><div class="rp-pilcorpo"><p class="rec-vuoto">Caricamento…</p></div></div>`;
+    this.el.querySelector('.rp-indietro').onclick = () => this.chiudi();
+    this.el.querySelector('.rp-arecord').onclick = () => this.apri(this.pistaId(), this.modalita);
+    const r = await PIL.statistiche();
+    if (tok !== this.tok || !this.aperta) return;
+    const st = r.stat, a = this.app, nomeP = (id) => a.nomiPiste?.[id] || id;
+    const km = (m) => (m / 1000).toLocaleString('it-IT', { maximumFractionDigits: m < 10000 ? 1 : 0 });
+    const hm = (s) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m} min`; };
+    const n = (x) => (+x || 0).toLocaleString('it-IT');
+    const pl = (x, uno, tanti) => `${n(x)} ${+x === 1 ? uno : tanti}`;
+    if (!st.sessioni) { this.el.querySelector('.rp-pilcorpo').innerHTML = '<p class="rec-vuoto">Ancora nessuna partita: le tue statistiche cominciano dalla prima gara o dal primo time trial.</p>'; return; }
+    // circuito preferito: tempo alla guida per circuito (le varianti di Roncacircuit insieme)
+    const circuiti = raggruppaCircuiti(a.piste), perCirc = {};
+    for (const [id, v] of Object.entries(st.perPista)) {
+      const t = a.piste.find((x) => id === x.id || id.startsWith(x.id + '-'));
+      const c = t ? circuiti.find((x) => x.piste.includes(t)) : null, k = c ? c.nome : nomeP(id);
+      const x = perCirc[k] || (perCirc[k] = { metri: 0, secondi: 0, sessioni: 0, giri: 0 });
+      for (const f of Object.keys(x)) x[f] += v[f] || 0;
+    }
+    const pAuto = preferito(st.perAuto, 'metri'), pCirc = preferito(perCirc, 'secondi'), pCom = preferito(st.comandi), pMet = preferito(st.meteo), pOra = preferito(st.ore);
+    const sr = serie(st.giorni), g = st.gare;
+    const COM = { tastiera: 'Tastiera', controller: 'Controller', telefono: 'Telefono' };
+    const tile = (v, l) => `<div class="pil-tile"><b>${v}</b><span>${l}</span></div>`;
+    const riga = (l, v) => `<tr><th>${l}</th><td>${v}</td></tr>`;
+    const piaz = r.record?.piazzamenti || [];
+    const tab = (o, nome) => `<table class="rec-tab pil-tab"><tr><th></th><th class="num">km</th><th class="num">tempo</th><th class="num">partite</th><th class="num">giri</th></tr>${Object.entries(o).sort((x, y) => y[1].metri - x[1].metri).map(([k, v]) => `<tr><td>${esc(nome(k))}</td><td class="num">${km(v.metri)}</td><td class="num">${hm(v.secondi)}</td><td class="num">${n(v.sessioni)}</td><td class="num">${n(v.giri)}</td></tr>`).join('')}</table>`;
+    this.el.querySelector('.rp-pilcorpo').innerHTML = `
+      <div class="pil-kpi">${tile(km(st.metri), 'km percorsi')}${tile(hm(st.secondi), 'alla guida')}${tile(n(st.sessioni), 'partite')}${tile(n(st.giorni.length), st.giorni.length === 1 ? 'giorno giocato' : 'giorni giocati')}</div>
+      <div class="pil-griglia">
+        <section><h3>Preferiti</h3><table class="pil-dati">
+          ${riga('Auto', pAuto ? `<b>${esc(pAuto.chiave)}</b> · ${km(pAuto.voce.metri)} km, ${n(pAuto.voce.giri)} giri` : '—')}
+          ${riga('Circuito', pCirc ? `<b>${esc(pCirc.chiave)}</b> · ${hm(pCirc.voce.secondi)}` : '—')}
+          ${riga('Comando', pCom ? `${esc(COM[pCom.chiave] || pCom.chiave)} · ${hm(pCom.valore)}` : '—')}
+          ${riga('Meteo', pMet ? esc(a.nomeAtmosfera('meteo', pMet.chiave)) : '—')}
+          ${riga('Ora del giorno', pOra ? esc(a.nomeAtmosfera('ora', pOra.chiave)) : '—')}</table></section>
+        <section><h3>Gare e time trial</h3><table class="pil-dati">
+          ${riga('Gare', `${n(g.n)} · <b>${pl(g.vittorie, 'vittoria', 'vittorie')}</b>, ${pl(g.podi, 'podio', 'podi')}, ${pl(g.ritiri, 'ritiro', 'ritiri')}`)}
+          ${riga('Posizione media', g.finite ? `${(g.sommaPos / g.finite).toLocaleString('it-IT', { maximumFractionDigits: 1 })}° su ${pl(g.finite, 'gara finita', 'gare finite')}` : '—')}
+          ${riga('Time trial', pl(st.tt.n, 'sessione', 'sessioni'))}
+          ${riga('Giri', `${n(st.giri)} · ${pl(st.validi, 'valido', 'validi')} (<b>${st.giri ? Math.round((100 * st.validi) / st.giri) : 0}%</b> puliti)`)}</table></section>
+        <section><h3>Velocità</h3><table class="pil-dati">
+          ${riga('Velocità massima', st.vmax ? `<b>${n(st.vmax.kmh)} km/h</b> · ${esc(st.vmax.auto || '')}, ${esc(nomeP(st.vmax.pista))}` : '—')}
+          ${riga('Giro più veloce in media', st.giroVeloce ? `<b>${st.giroVeloce.kmh.toLocaleString('it-IT')} km/h</b> · ${esc(nomeP(st.giroVeloce.pista))} in ${fmt(st.giroVeloce.tempo)}` : '—')}</table></section>
+        <section><h3>Record</h3><table class="pil-dati">
+          ${r.record ? riga('Record del mondo', `<b>${n(r.record.mondiali)}</b>`) : ''}
+          ${riga('Personali migliorati', n(st.miglioramenti))}
+          ${r.record ? piaz.sort((x, y) => x.pos - y.pos).map((x) => riga(`${esc(nomeP(x.pista.replace(/@v\d+$/, '')))} ${iconaModalita(x.modalita)}`, `${x.pos}° su ${x.totale} · ${fmt(x.tempo)}`)).join('') : riga('Nel mondo', 'con la classifica mondiale')}</table></section>
+        <section><h3>Costanza</h3><table class="pil-dati">
+          ${riga('Prima partita', st.giorni[0] ? esc(st.giorni[0].split('-').reverse().join('-')) : '—')}
+          ${riga('Giorni di fila', `${n(sr.attuale)} adesso · ${n(sr.migliore)} al massimo`)}</table></section>
+        <section><h3>Incidenti</h3><table class="pil-dati">
+          ${riga('Auto distrutte', n(st.distrutte))}
+          ${riga('Penalità', st.nPenalita ? `${n(st.nPenalita)} · ${n(st.penalita)} s in tutto` : 'nessuna')}</table></section>
+      </div>
+      <section class="pil-largo"><h3>Per pista</h3>${tab(st.perPista, nomeP)}</section>
+      <section class="pil-largo"><h3>Per auto</h3>${tab(st.perAuto, (k) => k)}</section>
+      <p class="rp-nota">${r.fonte === 'mondo' ? 'Tutti i tuoi dispositivi (col tuo codice), comprese le partite giocate prima del primo giro mandato.' : 'Partite giocate su questo dispositivo.'}${r.errore ? ` Server non raggiungibile (${esc(r.errore)}).` : ''}</p>`;
   }
 
   /** parte il time trial sulla pista della schermata col ghost scelto */

@@ -13,6 +13,10 @@ e quella di prima resta consultabile dalla tendina dei record.
 - Nel pannello Pista, sotto ogni variante, il record di gara (bandiera a scacchi) e di time trial (cronometro); gli
   stessi due record anche sotto le tessere del menu.
 - Nel time trial il ghost si sceglie nella tessera Sessione.
+- «Il tuo pilota», dalla schermata dei record: km percorsi, tempo alla guida, auto, circuito, comando, meteo e ora del
+  giorno preferiti, gare (vittorie, podi, ritiri, posizione media), time trial, giri puliti, velocità massima e giro più
+  veloce in media, record, giorni di fila, auto distrutte e penalità; con il dettaglio per pista e per auto.
+- Nelle Impostazioni › Info, due righe su quali dati salva il gioco.
 
 ## 1.1.0 — 30 novembre 2026
 

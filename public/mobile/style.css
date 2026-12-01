@@ -694,3 +694,23 @@ body.in-pausa .no-gara, body.in-pausa:not(.pacchetto) .riga-qual { display: none
   .rp-circ { margin: 8px 0 6px; }
   .rp-big { font-size: 24px; }
 }
+
+/* 30-11 notte: statistiche del pilota */
+.rp-apilota, .rp-arecord { padding: 7px 12px; border-radius: 10px; font: 700 14px var(--cond); letter-spacing: .04em; text-transform: uppercase; }
+.pil-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+.pil-tile { background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.pil-tile b { display: block; font: 800 italic 32px var(--cond); color: #fff; font-variant-numeric: tabular-nums; }
+.pil-tile span { color: var(--mut); font-size: 13px; }
+.pil-griglia { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; }
+.pil-griglia section, .pil-largo { background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; min-width: 0; }
+.pil-largo { margin-top: 12px; overflow-x: auto; }
+.rp-pil h3 { margin: 0 0 8px; font: 800 italic 20px var(--cond); color: #ffd23f; }
+.pil-dati { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pil-dati th { text-align: left; color: var(--mut); font-weight: 500; padding: 4px 10px 4px 0; vertical-align: top; white-space: nowrap; width: 1%; }
+.pil-dati th .ic-mod { margin-left: 4px; }
+.pil-dati td { padding: 4px 0; color: #dfe3e8; }
+.pil-dati b { color: #fff; }
+.pil-tab td.num, .pil-tab th.num { text-align: right; }
+.pil-tab td { font-size: 14px; }
+#impostazioni .privacy { color: var(--mut); font-size: 13px; line-height: 1.45; margin: 10px 0; }
+@media (max-height: 500px) { .pil-tile b { font-size: 24px; } .pil-kpi { margin: 8px 0; } }

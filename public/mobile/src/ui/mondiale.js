@@ -58,6 +58,7 @@ export async function assicuraGiocatore(nome) {
     const r = await chiama('POST', '/giocatore', { nome });
     g = { ...g, server: server(), id: r.id, segreto: r.segreto, codice: r.codice, nome: r.nome, inviati: g.inviati || {} };
     scrivi(g);
+    await avvisaGiocatore();
   } else if (nome && nome !== g.nome) {
     const r = await chiama('POST', '/nome', { nome });
     g.nome = r.nome; scrivi(g);
@@ -91,6 +92,7 @@ export async function recupera(codice) {
   const r = await chiama('POST', '/recupera', { codice });
   const vecchio = io();
   scrivi({ server: server(), id: r.id, segreto: r.segreto, codice: String(codice).toUpperCase().trim(), nome: r.nome, inviati: vecchio.id === r.id ? vecchio.inviati : {} });
+  await avvisaGiocatore();
   return r;
 }
 
@@ -178,3 +180,13 @@ export function ghostMondo({ pista, modalita = 'tempo', tipo = 'campione', pos =
   if (tipo === 'sopra') return chiama('GET', `${base}&sopra=1&g=${g}`);
   return chiama('GET', `${base}&pos=${tipo === 'campione' ? 1 : pos}`);
 }
+
+// ------------------------------------------------------------------ 30-11 notte: statistiche del pilota
+const _quando = [];
+/** fn() quando c'è un giocatore nuovo o ritrovato col codice (ui/pilota.js: unisce le sessioni del dispositivo) */
+export function quandoGiocatore(fn) { _quando.push(fn); }
+async function avvisaGiocatore() { for (const fn of _quando) { try { await fn(); } catch (e) { console.warn('unione delle statistiche', e); } } }
+/** statistiche del dispositivo che il server non ha: le aggiunge alle sue */
+export const mandaBase = (stat) => chiama('POST', '/pilota/base', { stat });
+/** le tue statistiche (tutti i dispositivi) + record: { stat, record: { mondiali, piazzamenti } } */
+export const pilota = () => chiama('GET', '/pilota');

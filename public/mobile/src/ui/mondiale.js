@@ -4,8 +4,8 @@
 // Qui niente DOM all'avvio del modulo: lo importa anche il server (attraverso nomi.js).
 
 const KEY = 'cubo-corse-mondiale-v1', KEY_URL = 'cubo-corse-classifica-url';
-/** indirizzo della classifica pubblica (Cloudflare): null finché non c'è il deploy (serve l'ok di Gabriele) */
-export const PUBBLICA = null;
+/** indirizzo della classifica pubblica (Cloudflare Worker + D1, deploy del 02-12-2026 col «vai» di Gabriele) */
+export const PUBBLICA = 'https://cubo-corse-classifica.gabrielesalvi.workers.dev';
 const ATTESA = 8000;
 
 /** indirizzo del server, o null se la classifica mondiale non c'è.

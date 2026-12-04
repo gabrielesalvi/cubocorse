@@ -25,7 +25,7 @@ export const GHOST_DI = {
   campione: { corto: 'Campione', tessera: 'campione del mondo', aiuto: 'Il ghost del record del mondo del time trial' },
 };
 const MON_SERVER = () => !!server();
-export const DEFAULTS = { track: 'monza', car: 0, livery: 0, laps: 3, diff: 'normale', grid: 'ultimo', ora: 'oro', meteo: 'sereno', qual: 'auto', fisica: 'arcade', linea: false, penLimiti: false, penContatti: false, modo: 'gara', ghost: true, nAuto: 10, pedali: 'manuali', danni: 'estetici', telSterzo: 'tasti', telPedali: 'tasti', telLeva: 'media', telGas: false, telFreno: false, telSens: 22,
+export const DEFAULTS = { track: 'monza', car: 0, livery: 0, laps: 3, diff: 'normale', grid: 'ultimo', ora: 'oro', meteo: 'sereno', qual: 'auto', fisica: 'arcade', linea: false, lineaColori: 'dinamici', penLimiti: false, penContatti: false, modo: 'gara', ghost: true, nAuto: 10, pedali: 'manuali', danni: 'estetici', telSterzo: 'tasti', telPedali: 'tasti', telLeva: 'media', telGas: false, telFreno: false, telSens: 22,
   // fase 0: modello di guida (Agile = misto, Composta = cubo), sterzo da tastiera per pista (sterzoPista[id] = pronto|dolce,
   // altrimenti quello della pista), versione dei circuiti di Circuit Studio, pubblico, stile delle auto low-poly
   guida: 'misto', sterzoPista: {}, versione: 'B', pubblico: true, stileAuto: 'attuale' };
@@ -227,6 +227,7 @@ export function buildMenu(settings, tracks, cb, mondi) {
   seg('telSens', [[15, 'Pronta', 'Sterzo pieno a 15° di inclinazione'], [22, 'Media', 'Sterzo pieno a 22°'], [32, 'Dolce', 'Sterzo pieno a 32°']], 'telSens');
   const onOff = [[false, 'No'], [true, 'Sì']];
   seg('linea', [[false, 'Nascosta'], [true, 'Visibile']], 'linea');
+  seg('lineaColori', [['dinamici', 'Dinamici', 'Il rosso arriva dove devi frenare tu, alla velocità di adesso: più forte arrivi, prima frena'], ['fissi', 'Fissi', 'Gli stessi colori a ogni giro, dalla velocità della traiettoria ideale']], 'lineaColori');
   seg('audio', [[false, 'Acceso'], [true, 'Spento']], 'muto');
   // penalità: due interruttori indipendenti nella stessa riga
   document.querySelectorAll('#pen button').forEach((b) => {

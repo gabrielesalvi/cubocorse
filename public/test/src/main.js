@@ -518,7 +518,14 @@ class App {
       UI.saveSettings(this.settings);
       UI.toast(this.settings.ghost ? 'Ghost visibile' : 'Ghost nascosto', 1000);
     });
-    I.on('KeyL', () => {
+    // 04-12: Shift+L passa dai colori dinamici a quelli fissi della traiettoria (per confrontarle), e la accende
+    I.on('KeyL', (e) => {
+      if (e?.shiftKey) {
+        this.impostaLineaColori(this.settings.lineaColori === 'fissi' ? 'dinamici' : 'fissi');
+        if (!this.settings.linea) this.impostaLinea(true);
+        UI.toast(this.settings.lineaColori === 'fissi' ? 'Traiettoria: colori fissi' : 'Traiettoria: colori dinamici', 1200);
+        return;
+      }
       this.impostaLinea(!this.settings.linea);
       UI.toast(this.settings.linea ? 'Traiettoria ideale visibile' : 'Traiettoria ideale nascosta', 1000);
     });
@@ -595,6 +602,20 @@ class App {
     UI.saveSettings(this.settings);
     this.aggiornaInterruttori();
   }
+  /** traiettoria dinamica (04-12): davanti all'auto i colori seguono la velocità di chi guida; altrimenti quelli fissi */
+  aggiornaLinea() {
+    const M = this.lineaMesh?.userData.linea;
+    if (!M) return;
+    const race = this.race, car = this.player;
+    const dinamica = this.lineaMesh.visible && this.settings.lineaColori !== 'fissi' && this.mode === 'race' && race && car && !car.distrutta;
+    if (dinamica) M.aggiorna(car.proj.s, Math.max(0, car.speed), race.lineaPer(car).inv);
+    else M.ripristina();
+  }
+  impostaLineaColori(k) {
+    this.settings.lineaColori = k;
+    UI.saveSettings(this.settings);
+    this.aggiornaInterruttori();
+  }
   impostaLinea(on) {
     this.settings.linea = on;
     if (this.lineaMesh) this.lineaMesh.visible = on;
@@ -609,7 +630,7 @@ class App {
       : '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Audio sì';
     bm.classList.toggle('sel', !s.muto);
     $id('blinea').classList.toggle('sel', !!s.linea);
-    for (const [id, v] of [['audio', 1 - !s.muto], ['linea', +!!s.linea]]) {
+    for (const [id, v] of [['audio', 1 - !s.muto], ['linea', +!!s.linea], ['lineaColori', s.lineaColori === 'fissi' ? 1 : 0]]) {
       $id(id)?.querySelectorAll('button').forEach((b, i) => b.classList.toggle('sel', i === v));
     }
   }
@@ -699,6 +720,7 @@ class App {
   setPause(on) {
     this.paused = on;
     document.body.classList.toggle('in-pausa', on);
+    this.telefono?.rilascia();                       // 04-12: entrando e uscendo dalla pausa nessun comando resta premuto
     if (on) this.vistaPausa('classifica');
     else { this.conferma(null); if ($id('impcorpo').parentElement !== $id('impostazioni')) $id('impostazioni').appendChild($id('impcorpo')); }
     UI.showScreen('pause', on);
@@ -1159,6 +1181,7 @@ class App {
     if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt * 0.08);
     if (this.audio.ready) this.updateAudio(dt);
     if (this.mode === 'race') this.hud.update(dt, race, this.player, this.track);
+    this.aggiornaLinea();
     const tDis = performance.now();
     W.disegna(t);
     // retrovisore nelle visuali cofano e abitacolo (non guardando indietro, non in foto né durante la distruzione)

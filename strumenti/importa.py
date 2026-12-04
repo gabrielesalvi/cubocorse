@@ -2,9 +2,10 @@
 
 Uso: ~/.openclaw/.venv/bin/python3 strumenti/importa.py              → la versione principale in public/
      ~/.openclaw/.venv/bin/python3 strumenti/importa.py --rev v1.1.0      → la versione principale da un tag preciso
-     ~/.openclaw/.venv/bin/python3 strumenti/importa.py --sotto mobile → una copia di prova in public/mobile/
-       (22-11, Gabriele: prove dal telefono senza Tailscale su https://cubocorse.gabrielesalvi.com/mobile/; la versione
-       principale resta quella pubblicata, la copia di prova non va sui motori di ricerca)
+     ~/.openclaw/.venv/bin/python3 strumenti/importa.py --sotto test → una copia di prova in public/test/
+       (22-11, Gabriele: prove dal telefono senza Tailscale; la versione principale resta quella pubblicata, la copia di
+       prova non va sui motori di ricerca. Era /mobile fino al 04-12, rinominata /test da Gabriele: si usa per provare
+       tutto, non solo il telefono. public/mobile/ resta solo come rinvio a /test, scritto a mano: vedi RINVII)
 La versione principale ricostruisce public/ ma lascia stare le copie di prova (SOTTO).
 Prende il gioco dall'ULTIMO COMMIT del repo privato (workspace/projects/cubo-corse), non dai file non committati.
 Si porta solo quello che serve per giocare: index.html, style.css, src/, vendor/, data/monza.json, data/versioni-piste.json,
@@ -22,7 +23,8 @@ from pathlib import Path
 RADICE = Path(__file__).resolve().parent.parent
 ORIGINE = Path.home() / '.openclaw/workspace/projects/cubo-corse'
 PUBBLICO = RADICE / 'public'
-SOTTO = ('mobile',)                       # copie di prova in sottocartelle: la versione principale non le cancella
+SOTTO = ('test',)                         # copie di prova in sottocartelle: la versione principale non le cancella
+RINVII = ('mobile',)                      # 04-12: vecchi indirizzi delle copie di prova, cartelle di rinvio da non toccare
 sotto = sys.argv[sys.argv.index('--sotto') + 1] if '--sotto' in sys.argv else None
 if sotto and sotto not in SOTTO: raise SystemExit(f'--sotto: solo {SOTTO}')
 DEST = PUBBLICO / sotto if sotto else PUBBLICO
@@ -56,7 +58,7 @@ if sotto:
 else:
     DEST.mkdir(exist_ok=True)
     for p in DEST.iterdir():              # tutto da capo, tranne le copie di prova
-        if p.name in SOTTO: continue
+        if p.name in SOTTO or p.name in RINVII: continue
         shutil.rmtree(p) if p.is_dir() else p.unlink()
 with tarfile.open(fileobj=io.BytesIO(archivio)) as tar:
     scelti = [m for m in tar.getmembers()
@@ -89,7 +91,7 @@ import re
 ver = re.search(r"VERSIONE = '([^']+)'", (DEST / 'src' / 'versione.js').read_text(encoding='utf-8'))
 (DEST / 'VERSIONE.txt').write_text(f'cubo-corse {ver.group(1) if ver else "?"} ({commit}){" · copia di prova " + sotto if sotto else ""}\n')
 
-# 27-11: il service worker porta anche il commit → ogni pubblicazione (anche su /mobile, dove la versione resta uguale)
+# 27-11: il service worker porta anche il commit → ogni pubblicazione (anche su /test, dove la versione resta uguale)
 # è un service worker nuovo: il telefono lo installa, butta le copie vecchie e l'app si aggiorna
 T = DEST / 'src' / 'ui' / 'tocco.js'
 REG = "sw.js?v=${encodeURIComponent(versione)}"

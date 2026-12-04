@@ -33,9 +33,10 @@ export class Telefono {
     this.attivo = DISPOSITIVO_TOCCO;
     this.ultimoTocco = this.attivo ? 1 : 0;     // finché non si usa la tastiera, sul telefono guidano i tocchi
     this.tasti = { sx: false, dx: false, gas: false, freno: false, mano: false };
-    this.puntatori = new Map();                  // pointerId → tasto
-    this.leva = { id: null, ox: 0, oy: 0, x: 0, valore: 0, filtro: 0 };
-    this.cursore = { id: null, u: CURSORE.tacca, gas: 0, freno: 0, fg: 0, ff: 0 };
+    this.puntatori = new Map();                  // pointerId → { k: tasto, x, y } (ultima posizione nota del dito)
+    this.leva = { id: null, ox: 0, oy: 0, x: 0, y: 0, valore: 0, filtro: 0 };
+    this.cursore = { id: null, u: CURSORE.tacca, gas: 0, freno: 0, fg: 0, ff: 0, x: 0, y: 0 };
+    this.sblocchi = 0;                           // dita «perse» ripulite (04-12, iPad: tasti rimasti premuti)
     this.steer = 0; this.thr = 0; this.brk = 0;
     this.incl = { grezzo: 0, filtro: 0, centro: 0, segno: 0, ok: false, tempo: 0 };
     this.ped = null; this._race = null;
@@ -101,7 +102,7 @@ export class Telefono {
       };
       const metti = (e) => {
         const b = trova(e.clientX, e.clientY);
-        if (b) this.puntatori.set(e.pointerId, b.dataset.k); else this.puntatori.delete(e.pointerId);
+        if (b) this.puntatori.set(e.pointerId, { k: b.dataset.k, x: e.clientX, y: e.clientY }); else this.puntatori.delete(e.pointerId);
         this._ricalcola();
       };
       z.addEventListener('pointerdown', (e) => { e.preventDefault(); segna(); try { z.setPointerCapture(e.pointerId); } catch { /* niente */ } metti(e); });
@@ -113,18 +114,21 @@ export class Telefono {
     const zl = el.querySelector('.zleva'), L = this.leva;
     zl.addEventListener('pointerdown', (e) => {
       e.preventDefault(); segna();
-      if (L.id !== null) return;
+      // 04-12: un dito nuovo prende la leva anche se ne risulta già uno (su iPad l'alzata del dito vecchio può non
+      // arrivare mai: prima la leva restava bloccata e ignorava i tocchi nuovi)
+      if (L.id !== null && L.id !== e.pointerId) this.sblocchi++;
       try { zl.setPointerCapture(e.pointerId); } catch { /* niente */ }
-      Object.assign(L, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, valore: 0 });
+      Object.assign(L, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, valore: 0 });
       this._muoviLeva(e.clientX);
     });
-    zl.addEventListener('pointermove', (e) => { if (e.pointerId === L.id) this._muoviLeva(e.clientX); });
-    const viaLeva = (e) => { if (e.pointerId !== L.id) return; L.id = null; L.valore = 0; this._disegnaLeva(); };
+    zl.addEventListener('pointermove', (e) => { if (e.pointerId === L.id) { L.y = e.clientY; this._muoviLeva(e.clientX); } });
+    const viaLeva = (e) => { if (e.pointerId === L.id) this._viaLeva(); };
     zl.addEventListener('pointerup', viaLeva); zl.addEventListener('pointercancel', viaLeva); zl.addEventListener('lostpointercapture', viaLeva);
     // cursore: conta l'altezza del dito lungo la barra, ovunque si tocchi nella zona
     const zc = el.querySelector('.zcursore'), C = this.cursore;
     const muoviC = (e) => {
       const r = el.querySelector('.cbarra').getBoundingClientRect();
+      C.x = e.clientX; C.y = e.clientY;
       C.u = posizioneCursore(e.clientY, r.top, r.bottom);
       const v = leggiCursore(C.u), zona = v.gas > 0 ? 1 : v.freno > 0 ? -1 : 0;
       if (C.zona !== undefined && zona !== C.zona) this.vibra(8);   // passata la tacca: un colpetto (Android)
@@ -133,18 +137,27 @@ export class Telefono {
     };
     zc.addEventListener('pointerdown', (e) => {
       e.preventDefault(); segna();
-      if (C.id !== null) return;
+      if (C.id !== null && C.id !== e.pointerId) this.sblocchi++;      // 04-12: come la leva, l'ultimo dito comanda
       try { zc.setPointerCapture(e.pointerId); } catch { /* niente */ }
       C.id = e.pointerId; C.zona = undefined; muoviC(e);
     });
     zc.addEventListener('pointermove', (e) => { if (e.pointerId === C.id) muoviC(e); });
-    const viaC = (e) => { if (e.pointerId !== C.id) return; C.id = null; C.gas = 0; C.freno = 0; C.u = CURSORE.tacca; this._disegnaCursore(); };
+    const viaC = (e) => { if (e.pointerId === C.id) this._viaCursore(); };
     zc.addEventListener('pointerup', viaC); zc.addEventListener('pointercancel', viaC); zc.addEventListener('lostpointercapture', viaC);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     for (const b of el.querySelectorAll('.tb')) {
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); segna(); this._azione(b.dataset.azione); });
     }
     addEventListener('resize', () => this._disegnaLeva());
+    // 04-12 (iPad): se il sistema si prende un dito (gesti dal bordo, Dock, Centro di Controllo, gesti a 4-5 dita,
+    // notifiche, multitasking) Safari a volte non manda né pointerup né pointercancel e gas/freno restano premuti.
+    // Gli eventi touch portano l'elenco completo delle dita ancora sullo schermo: a ogni tocco si confronta con le
+    // dita che crediamo giù e si tolgono quelle che non ci sono più. Uscendo dalla pagina si rilascia tutto.
+    const verifica = (e) => this._verificaDita(e.touches);
+    for (const t of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(t, verifica, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.rilascia(); });
+    addEventListener('blur', () => this.rilascia());
+    addEventListener('pagehide', () => this.rilascia());
     // inclinazione: gravità vista dal telefono
     addEventListener('devicemotion', (e) => this._moto(e));
     // il permesso ai sensori su iPhone va chiesto dentro un tocco: lo chiede il pulsante VIA
@@ -184,9 +197,33 @@ export class Telefono {
     el.classList.toggle('attivo', C.id !== null);
   }
 
+  /** toglie le dita che crediamo giù ma che non sono più sullo schermo (touches = elenco completo del browser) */
+  _verificaDita(touches) {
+    if (!this.dita) return;
+    const pos = Array.from(touches || [], (t) => [t.clientX, t.clientY]);
+    const presente = (x, y) => pos.some(([tx, ty]) => (tx - x) ** 2 + (ty - y) ** 2 < 90 * 90);
+    let tolti = 0;
+    for (const [id, p] of this.puntatori) if (!presente(p.x, p.y)) { this.puntatori.delete(id); tolti++; }
+    const L = this.leva, C = this.cursore;
+    if (L.id !== null && !presente(L.x, L.y)) { this._viaLeva(); tolti++; }
+    if (C.id !== null && !presente(C.x, C.y)) { this._viaCursore(); tolti++; }
+    if (tolti) { this.sblocchi += tolti; this._ricalcola(); }
+  }
+
+  /** rilascia tutti i comandi (pagina nascosta, pausa, cambio gara) */
+  rilascia() {
+    if (!this.el) return;
+    this.puntatori.clear(); this._ricalcola();
+    if (this.leva.id !== null) this._viaLeva();
+    if (this.cursore.id !== null) this._viaCursore();
+  }
+
+  _viaLeva() { const L = this.leva; L.id = null; L.valore = 0; this._disegnaLeva(); }
+  _viaCursore() { const C = this.cursore; C.id = null; C.gas = 0; C.freno = 0; C.u = CURSORE.tacca; this._disegnaCursore(); }
+
   _ricalcola() {
     const t = { sx: false, dx: false, gas: false, freno: false, mano: false };
-    for (const k of this.puntatori.values()) t[k] = true;
+    for (const p of this.puntatori.values()) t[p.k] = true;
     this.tasti = t;
     if (this.el) for (const b of this.el.querySelectorAll('.tt')) b.classList.toggle('giu', !!t[b.dataset.k]);
   }
@@ -254,7 +291,7 @@ export class Telefono {
   // ------------------------------------------------------------------ pacchetto per la fisica
   leggi(dt, speed) {
     const app = this.app, race = app.race, car = app.player, T = this.tasti, L = this.leva, C = this.cursore;
-    if (race !== this._race) { this._race = race; this.ped = race && car ? new PedaliAutomatici(car, race.lineaPer(car)) : null; if (race && !race.started) this.centra(); }
+    if (race !== this._race) { this._race = race; this.rilascia(); this.ped = race && car ? new PedaliAutomatici(car, race.lineaPer(car)) : null; if (race && !race.started) this.centra(); }
     if (race && !race.started && this.sterzo === 'inclinazione') this.centra();      // in griglia il centro segue il telefono
     let steer;
     if (this.sterzo === 'inclinazione' && this.incl.ok) steer = this._sterzoIncl(dt);
@@ -334,7 +371,7 @@ const CHIAVE_AVVISO_HOME = 'cubo-corse-avviso-home';
  * con «apri in Safari»)
  */
 export function preparaApp(versione) {
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(`sw.js?v=${encodeURIComponent(versione + '-d2fe1ef')}`).catch((e) => console.warn('service worker', e));
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(`sw.js?v=${encodeURIComponent(versione + '-157bcb5')}`).catch((e) => console.warn('service worker', e));
   document.body.classList.toggle('come-app', COME_APP);
   const header = document.querySelector('#menu header');
   if (!header || COME_APP) return;

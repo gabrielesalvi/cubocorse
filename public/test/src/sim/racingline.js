@@ -114,7 +114,8 @@ function* passiTraiettoria(track, spec, { muScale = 1, profilo } = {}) {
     const j = (i + 1) % n;
     ds[i] = Math.hypot(X(j) - X(i), Z(j) - Z(i));
   }
-  const prof = speedProfile(track, spec, ks, ds, muScale, P);
+  const extra = {};
+  const prof = speedProfile(track, spec, ks, ds, muScale, P, extra);
   // direzione della traiettoria (yaw) e curvatura con segno, smussata
   const yaw = new Float64Array(n), ksig = new Float64Array(n);
   for (let i = 0; i < n; i++) {
@@ -124,10 +125,16 @@ function* passiTraiettoria(track, spec, { muScale = 1, profilo } = {}) {
     for (let k = -R; k <= R; k++) m += kap[(i + k + n) % n];
     ksig[i] = m / (2 * R + 1);
   }
-  return { off, kappa: ksig, v: prof, ds, limL, limR, yaw };
+  return { off, kappa: ksig, v: prof, inv: extra.inv, ds, limL, limR, yaw };
 }
 
-export function speedProfile(track, spec, kap, ds, muScale = 1, P = profiloIA(track)) {
+/**
+ * Profilo di velocità lungo la traiettoria. Con `out` dà anche out.inv, il limite di frenata (04-12): la velocità più
+ * alta da cui l'auto riesce ancora a fare tutte le curve che seguono frenando. È il profilo dopo il solo passaggio
+ * all'indietro, senza il limite dell'accelerazione: andare più forte di inv[i] in i vuol dire che si doveva già frenare.
+ * Lo usa la traiettoria dinamica (gfx/linea.js).
+ */
+export function speedProfile(track, spec, kap, ds, muScale = 1, P = profiloIA(track), out = null) {
   const n = track.n, m = spec.mass;
   const mu = spec.mu * P.aderenza * muScale, df = spec.df;
   const v = new Float64Array(n);
@@ -164,6 +171,7 @@ export function speedProfile(track, spec, kap, ds, muScale = 1, P = profiloIA(tr
       const lim = Math.sqrt(vj * vj + 2 * dec * ds[i]);
       if (v[i] > lim) v[i] = lim;
     }
+  if (out) out.inv = Float64Array.from(v);
   // avanti: accelerazione
   for (let pass = 0; pass < 2; pass++)
     for (let i = 0; i < n; i++) {

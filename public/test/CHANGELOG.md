@@ -6,6 +6,16 @@ e quella di prima resta consultabile dalla tendina dei record.
 
 ## Non ancora pubblicato
 
+### Traiettoria ideale
+- Colori dinamici: davanti all'auto il rosso compare dove devi frenare tu, alla velocità a cui stai andando (più forte
+  arrivi, prima arriva il rosso); il giallo avvisa poco prima. Si sceglie nelle Impostazioni › Guida (Dinamici o Fissi,
+  come prima); da tastiera Shift+L passa dall'uno all'altro.
+
+### Telefono e tablet
+- Corretto: su iPad (e a volte su iPhone) gas, freno, leva o cursore potevano restare premuti dopo un gesto del sistema
+  (Dock, Centro di Controllo, notifiche, gesti a più dita). Ora basta toccare di nuovo lo schermo per liberarli, e in
+  pausa o uscendo dal gioco si rilasciano da soli.
+
 ### Privacy
 - Nuova pagina con l'informativa sulla privacy, dalle Impostazioni › Info: cosa resta nel browser, come si contano le visite, cosa salverà la classifica mondiale e come farsi cancellare.
 

@@ -5,6 +5,8 @@
 //  - «dinamici»: davanti all'auto i colori si ricalcolano a ogni fotogramma con la velocità di chi guida e il limite di
 //    frenata della sua auto (rl.inv, racingline.js). Rosso = arrivandoci a questa velocità lì devi già frenare;
 //    giallo = il punto di frenata è poco più avanti; verde = niente da fare. Più veloce arrivi, prima arriva il rosso.
+//    04-12 sera: meno prudente (limite di frenata più vicino al vero, LIMITE_LINEA in racingline.js; riflessi 0,1 s,
+//    giallo 0,5 s, tolto il giallo anticipato sulle frenate lontane).
 import * as THREE from 'three';
 
 const VERDE = new THREE.Color(0x35e06b), GIALLO = new THREE.Color(0xffd23f), ROSSO = new THREE.Color(0xff3b2f);
@@ -13,12 +15,10 @@ const VERDE = new THREE.Color(0x35e06b), GIALLO = new THREE.Color(0xffd23f), ROS
 export const DINAMICA = {
   avanti: 340,        // m davanti all'auto ricolorati a ogni fotogramma (oltre restano i colori fissi)
   dietro: 8,          // m dietro all'auto (il tratto sotto il muso)
-  riflessi: 0.15,     // s di reazione: il rosso compare un po' prima del punto di frenata vero
-  preavviso: 0.7,     // s di giallo prima del rosso
+  riflessi: 0.1,      // s di reazione: il rosso compare un po' prima del punto di frenata vero
+  preavviso: 0.5,     // s di giallo prima del rosso (04-12: era 0,7, «parecchio prudente»)
   passo: 4,           // m fra un controllo e l'altro nel preavviso
   margine: 0.5,       // m/s di tolleranza sul limite di frenata
-  accPrevista: 6,     // m/s² con cui si immagina di accelerare verso una frenata lontana
-  lontano: 30,        // m: oltre questa distanza una zona di frenata del profilo resta gialla se ci arriveresti troppo forte
 };
 
 export function racingLineMesh(track, rl) {
@@ -107,17 +107,12 @@ class ColoriDinamici {
    * rosso, 1 = qui bisogna già frenare
    */
   urgenza(inv, s, v, q) {
-    const D = DINAMICA, dq = this.track.wrapS(q - s);
+    const D = DINAMICA;
     const qR = q + v * D.riflessi;
     if (v > this._inv(inv, qR) + D.margine) return 1;
     const avviso = v * D.preavviso;
     for (let d = D.passo; d <= avviso; d += D.passo) {
       if (v > this._inv(inv, qR + d) + D.margine) return 0.35 + 0.6 * (1 - d / avviso);
-    }
-    // frenata del profilo ancora lontana: gialla se accelerando fin lì ci arriveresti troppo forte
-    if (dq > D.lontano && dq < this.track.length / 2 && v > 12) {
-      const i = Math.floor(this.track.wrapS(q) / this.track.step) % this.track.n;
-      if (this.acc[i] < -0.5 && Math.sqrt(v * v + 2 * D.accPrevista * dq) > this._inv(inv, qR) + D.margine) return this.acc[i] < -3 ? 0.5 : 0.3;
     }
     return 0;
   }

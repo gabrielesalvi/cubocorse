@@ -129,15 +129,25 @@ function* passiTraiettoria(track, spec, { muScale = 1, profilo } = {}) {
 }
 
 /**
+ * Limite di frenata della traiettoria dinamica (04-12, Gabriele: «mi sembra parecchio prudente»). Il profilo dell'IA
+ * frena con P.decel × P.aderenza = 0,77 dell'aderenza: misurata sulla Falco e sull'Astore a Monza, la frenata vera a fondo
+ * in rettilineo è 1,27 volte quella (80-235 km/h). Per la linea la frenata è il 92% di quella vera (un piccolo margine
+ * per chi frena col dito o con la tastiera), le velocità in curva restano quelle dell'IA: provate al 97% dell'aderenza,
+ * nelle curve veloci di Colline l'auto non le teneva e il rosso arrivava tardi. Provato anche il cerchio d'aderenza (in
+ * curva meno frenata): abbassava il limite fino a 25 km/h sotto la velocità a cui l'IA fa davvero quelle curve, cioè
+ * rosso senza motivo, e non è rimasto.
+ */
+export const LIMITE_LINEA = { frenata: 0.92 };
+
+/**
  * Profilo di velocità lungo la traiettoria. Con `out` dà anche out.inv, il limite di frenata (04-12): la velocità più
- * alta da cui l'auto riesce ancora a fare tutte le curve che seguono frenando. È il profilo dopo il solo passaggio
- * all'indietro, senza il limite dell'accelerazione: andare più forte di inv[i] in i vuol dire che si doveva già frenare.
- * Lo usa la traiettoria dinamica (gfx/linea.js).
+ * alta da cui l'auto riesce ancora a fare tutte le curve che seguono frenando. Non ha il limite dell'accelerazione e usa
+ * la frenata di LIMITE_LINEA invece di quella prudente dell'IA: andare più forte di inv[i] in i vuol dire che si doveva già
+ * frenare. Lo usa la traiettoria dinamica (gfx/linea.js). Il profilo dell'IA (il valore restituito) non cambia.
  */
 export function speedProfile(track, spec, kap, ds, muScale = 1, P = profiloIA(track), out = null) {
   const n = track.n, m = spec.mass;
   const mu = spec.mu * P.aderenza * muScale, df = spec.df;
-  const v = new Float64Array(n);
   // curvatura verticale (dossi <0, compressioni >0) su ±10 m
   const kv = new Float64Array(n);
   const KV = Math.max(2, Math.round(10 / track.step));
@@ -145,33 +155,48 @@ export function speedProfile(track, spec, kap, ds, muScale = 1, P = profiloIA(tr
     const a = (i - KV + n) % n, b = (i + KV) % n, h = KV * track.step;
     kv[i] = (track.py[a] - 2 * track.py[i] + track.py[b]) / (h * h);
   }
+  const kvMin = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     let kvm = 0;
     for (let k = -KV; k <= KV; k++) kvm = Math.min(kvm, kv[(i + k + n) % n]);
-    const k = Math.abs(kap[i]);
-    // pacchetto 13-11: nei tornanti sotto ~30 m di raggio l'auto arriva a fine sterzo e sottosterza prima del μ pieno
-    // (Gombet della A: 4,4 m di strada, raggio 11 m): aderenza utile ridotta fino a P.stretto sotto i 17 m
-    const STRETTO = P.stretto;
-    const muK = mu * (1 - (1 - STRETTO) * Math.max(0, Math.min(1, (k - 1 / 30) / (1 / 17 - 1 / 30))));
-    const den = m * k - muK * df - muK * m * kvm;
-    let vm = den <= 0 ? 95 : Math.sqrt((muK * m * G) / den);
-    // sui dossi non si decolla troppo: g efficace ≥ 0.45 g
-    // (profilo con salti: true = niente limite, l'IA passa sulle creste a tutta e salta come il giocatore; Gabriele 21-11)
-    if (kvm < 0 && !P.salti) vm = Math.min(vm, Math.sqrt((0.55 * G) / -kvm));
-    // inclinazione trasversale aiuta un poco
-    vm *= 1 + Math.abs(track.bank[i]) * 0.8;
-    v[i] = Math.min(95, vm);
+    kvMin[i] = kvm;
   }
-  // indietro: frenata
-  for (let pass = 0; pass < 2; pass++)
-    for (let ii = n - 1; ii >= 0; ii--) {
-      const i = ii, j = (i + 1) % n;
-      const vj = v[j];
-      const dec = mu * (G + (df * vj * vj) / m) * P.decel + (spec.cd * vj * vj) / m;
-      const lim = Math.sqrt(vj * vj + 2 * dec * ds[i]);
-      if (v[i] > lim) v[i] = lim;
+  /** velocità massima in curva in ogni punto con l'aderenza mu */
+  const curve = (mu) => {
+    const v = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const kvm = kvMin[i];
+      const k = Math.abs(kap[i]);
+      // pacchetto 13-11: nei tornanti sotto ~30 m di raggio l'auto arriva a fine sterzo e sottosterza prima del μ pieno
+      // (Gombet della A: 4,4 m di strada, raggio 11 m): aderenza utile ridotta fino a P.stretto sotto i 17 m
+      const STRETTO = P.stretto;
+      const muK = mu * (1 - (1 - STRETTO) * Math.max(0, Math.min(1, (k - 1 / 30) / (1 / 17 - 1 / 30))));
+      const den = m * k - muK * df - muK * m * kvm;
+      let vm = den <= 0 ? 95 : Math.sqrt((muK * m * G) / den);
+      // sui dossi non si decolla troppo: g efficace ≥ 0.45 g
+      // (profilo con salti: true = niente limite, l'IA passa sulle creste a tutta e salta come il giocatore; Gabriele 21-11)
+      if (kvm < 0 && !P.salti) vm = Math.min(vm, Math.sqrt((0.55 * G) / -kvm));
+      // inclinazione trasversale aiuta un poco
+      vm *= 1 + Math.abs(track.bank[i]) * 0.8;
+      v[i] = Math.min(95, vm);
     }
-  if (out) out.inv = Float64Array.from(v);
+    return v;
+  };
+  /** indietro: frenata con l'aderenza mu e la quota decel */
+  const frena = (v, mu, decel) => {
+    for (let pass = 0; pass < 2; pass++)
+      for (let ii = n - 1; ii >= 0; ii--) {
+        const i = ii, j = (i + 1) % n;
+        const vj = v[j];
+        const dec = mu * (G + (df * vj * vj) / m) * decel + (spec.cd * vj * vj) / m;
+        const lim = Math.sqrt(vj * vj + 2 * dec * ds[i]);
+        if (v[i] > lim) v[i] = lim;
+      }
+    return v;
+  };
+  const vCurve = curve(mu);
+  if (out) out.inv = frena(Float64Array.from(vCurve), spec.mu * muScale, LIMITE_LINEA.frenata);
+  const v = frena(vCurve, mu, P.decel);
   // avanti: accelerazione
   for (let pass = 0; pass < 2; pass++)
     for (let i = 0; i < n; i++) {

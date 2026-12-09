@@ -318,7 +318,7 @@ export function reteSVG(piste, selId) {
     + `<path d="${d}" fill="none" stroke="#ff3b2f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" class="psel"/>`
     + `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".5" stroke-linejoin="round"/>`
     // 09-12: sul traguardo una freccia sola nel senso di guida, al posto del pallino (Gabriele: una, sul traguardo, solo qui)
-    + frecceSVG(q, [0], 5.6, 'fill="#fff" stroke="#111" stroke-width=".9" stroke-linejoin="round"') + '</svg>';
+    + frecceSVG(q, [0], 5.6, 'fill="#fff" stroke="#ff3b2f" stroke-width=".9" stroke-linejoin="round"') + '</svg>';
 }
 
 export function outlineSVG(pts) {

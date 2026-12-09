@@ -626,9 +626,12 @@ class App {
   aggiornaInterruttori() {
     const s = this.settings;
     const bm = $id('bmute');
-    bm.innerHTML = s.muto ? '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>Audio no'
-      : '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Audio sì';
+    const ic = s.muto ? '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
+    bm.innerHTML = ic + (s.muto ? 'Audio no' : 'Audio sì');
     bm.classList.toggle('sel', !s.muto);
+    const bmm = $id('bmutemenu');                    // 09-12: lo stesso interruttore nel menu, accanto alle impostazioni
+    if (bmm) { bmm.innerHTML = ic; bmm.setAttribute('aria-pressed', String(!s.muto)); bmm.title = s.muto ? 'Audio spento: tocca per accenderlo (M)' : 'Audio acceso: tocca per spegnerlo (M)'; }
     $id('blinea').classList.toggle('sel', !!s.linea);
     for (const [id, v] of [['audio', 1 - !s.muto], ['linea', +!!s.linea], ['lineaColori', s.lineaColori === 'fissi' ? 1 : 0]]) {
       $id(id)?.querySelectorAll('button').forEach((b, i) => b.classList.toggle('sel', i === v));

@@ -188,6 +188,20 @@ button.link { background: none; border: 1px solid var(--line); color: var(--fg, 
 .novtab ul { margin: 0; padding-left: 20px; }
 .novtab li { margin: 3px 0; }
 .novtab code { font-size: 13px; }
+/* 09-12: telefono in orizzontale, le novità della versione in una schermata (Gabriele: «senza dover scorrere»):
+   niente introduzione, testo più fitto, sezioni su due colonne */
+@media (max-height: 520px) {
+  .novtab { font-size: 13px; line-height: 1.3; }
+  .novtab .nov-intro { display: none; }
+  .novtab details { padding: 4px 0; }
+  .novtab summary { font-size: 18px; }
+  .novtab details[open] { columns: 2; column-gap: 24px; }
+  .novtab details[open] summary { column-span: all; }
+  .novtab h4 { margin: 6px 0 2px; font-size: 12px; break-after: avoid; }
+  .novtab h4:first-of-type { margin-top: 2px; }
+  .novtab ul { break-inside: avoid; }
+  .novtab li { margin: 1px 0; }
+}
 /* auto: schede compatte */
 /* impostazioni: righe compatte */
 /* schermi stretti o bassi: due colonne e scorrimento come riserva */

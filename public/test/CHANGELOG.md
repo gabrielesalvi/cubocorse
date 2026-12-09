@@ -6,42 +6,21 @@ e quella di prima resta consultabile dalla tendina dei record.
 
 ## Non ancora pubblicato
 
-### Piste
-- Roncacircuit: due varianti nuove, Marconi Ring (2,4 km) e Treangol (4,4 km), con le versioni A e B.
-- Roncacircuit, versioni B: dove TecPro e gomme toccano un muro ora stanno un po' più avanti, senza l'angolo in cui
-  ci si incastrava. I record restano validi.
-- Sulle varianti nuove si vedono anche fermate, dossi e isole spartitraffico.
-
-### Traiettoria ideale
-- Colori dinamici: davanti all'auto il rosso compare dove devi frenare tu, alla velocità a cui stai andando (più forte
-  arrivi, prima arriva il rosso); il giallo avvisa poco prima. Si sceglie nelle Impostazioni › Guida (Dinamici o Fissi,
-  come prima); da tastiera Shift+L passa dall'uno all'altro.
-
-### Telefono e tablet
-- Corretto: su iPad (e a volte su iPhone) gas, freno, leva o cursore potevano restare premuti dopo un gesto del sistema
-  (Dock, Centro di Controllo, notifiche, gesti a più dita). Ora basta toccare di nuovo lo schermo per liberarli, e in
-  pausa o uscendo dal gioco si rilasciano da soli.
-
-### Privacy
-- Nuova pagina con l'informativa sulla privacy, dalle Impostazioni › Info: cosa resta nel browser, come si contano le visite, cosa salverà la classifica mondiale e come farsi cancellare.
+### Classifica mondiale
+- I tuoi giri migliori entrano nella classifica mondiale, senza account. Il codice di recupero nei Record ti ritrova su altri dispositivi.
+- Statistiche d'uso anonime. Dettagli nella nuova pagina Privacy (Impostazioni › Info).
 
 ### Record
-- Schermata dei record a tutto schermo, dal trofeo del menu: per ogni pista, variante e modalità (gara o time trial)
-  la classifica, il tuo giro migliore con i settori migliori e il giro ideale, e tutti i tuoi tentativi. Toccando un
-  tentativo si aprono i suoi giri, anche quelli non validi (senza tempo), con i settori.
-- Nel pannello Pista, sotto ogni variante, il record di gara (bandiera a scacchi) e di time trial (cronometro); gli
-  stessi due record anche sotto le tessere del menu.
-- Nel time trial il ghost si sceglie nella tessera Sessione.
-- «Il tuo pilota», dalla schermata dei record: km percorsi, tempo alla guida, auto, circuito, comando, meteo e ora del
-  giorno preferiti, gare (vittorie, podi, ritiri, posizione media), time trial, giri puliti, velocità massima e giro più
-  veloce in media, record, giorni di fila, auto distrutte e penalità; con il dettaglio per pista e per auto.
-- Nelle Impostazioni › Info, due righe su quali dati salva il gioco.
+- Schermata dei record dal trofeo: classifiche, settori, giro ideale e tutti i tuoi tentativi.
+- «Il tuo pilota»: km, vittorie, giri puliti e altre statistiche.
 
 ### Piste
-- roncadelle-marconi-ring A: pista nuova (v1).
-- roncadelle-marconi-ring B: pista nuova (v1).
-- roncadelle-treangol A: pista nuova (v1).
-- roncadelle-treangol B: pista nuova (v1).
+- Roncacircuit: nuove varianti Marconi Ring e Treangol (A e B).
+- Versioni B: TecPro e gomme non incastrano più l'auto contro i muri.
+
+### Guida
+- Traiettoria dinamica: il rosso compare dove devi frenare alla tua velocità. Shift+L o Impostazioni › Guida.
+- iPad e iPhone: gas e freno non restano più premuti.
 
 ## 1.1.0 — 30 novembre 2026
 

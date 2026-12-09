@@ -282,6 +282,29 @@ export function categoria(cat) {
   document.querySelectorAll('#impcorpo .cat-p').forEach((p) => p.classList.toggle('sel', p.dataset.cat === cat));
 }
 
+/**
+ * 09-12 (Gabriele: nelle mappette non si capiva il senso di guida): punte di freccia lungo il tracciato, nel senso di marcia
+ * (i punti dell'outline sono nell'ordine in cui si guida). q = punti già in coordinate SVG, fr = frazioni del giro dove
+ * metterle, L = lato della punta (unità SVG), stile = attributi della punta.
+ */
+function frecceSVG(q, fr, L, stile) {
+  const n = q.length, cum = [0];
+  for (let i = 1; i <= n; i++) { const [a, b] = q[i - 1], [c, d] = q[i % n]; cum.push(cum[i - 1] + Math.hypot(c - a, d - b)); }
+  const tot = cum[n];
+  const punto = (s) => {
+    s = ((s % tot) + tot) % tot;
+    let i = 1; while (cum[i] < s) i++;
+    const [a, b] = q[i - 1], [c, d] = q[i % n], f = (s - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
+    return [a + (c - a) * f, b + (d - b) * f];
+  };
+  return fr.map((f) => {
+    const s = f * tot, [x, y] = punto(s), [x1, y1] = punto(s - L), [x2, y2] = punto(s + L);
+    const dx = x2 - x1, dy = y2 - y1, m = Math.hypot(dx, dy) || 1, ux = dx / m, uy = dy / m;
+    const P = [[x + ux * L * 0.6, y + uy * L * 0.6], [x - ux * L * 0.5 - uy * L * 0.55, y - uy * L * 0.5 + ux * L * 0.55], [x - ux * L * 0.5 + uy * L * 0.55, y - uy * L * 0.5 - ux * L * 0.55]];
+    return `<path d="M${P.map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L')}Z" ${stile}/>`;
+  }).join('');
+}
+
 /** mappa grande del pannello Pista: tutte le varianti del circuito in grigio (stesso riquadro), quella scelta in rosso */
 export function reteSVG(piste, selId) {
   let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
@@ -289,10 +312,12 @@ export function reteSVG(piste, selId) {
   const w = maxx - minx, h = maxz - minz, s = Math.max(w, h) / 100;
   const path = (pts) => pts.map(([x, z], i) => `${i ? 'L' : 'M'}${((x - minx) / s).toFixed(1)},${((z - minz) / s).toFixed(1)}`).join('') + 'Z';
   const sel = piste.find((p) => p.id === selId) || piste[0], d = path(sel.outline), [x0, z0] = sel.outline[0];
+  const q = sel.outline.map(([x, z]) => [(x - minx) / s, (z - minz) / s]);
   const grigi = piste.map((p) => `<path d="${path(p.outline)}" fill="none" stroke="#3b414d" stroke-width="${piste.length > 1 ? 1.5 : 3.6}" stroke-linejoin="round"/>`).join('');
   return `<svg viewBox="-4 -4 ${(w / s + 8).toFixed(1)} ${(h / s + 8).toFixed(1)}" preserveAspectRatio="xMidYMid meet">${grigi}`
     + `<path d="${d}" fill="none" stroke="#ff3b2f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" class="psel"/>`
     + `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".5" stroke-linejoin="round"/>`
+    + frecceSVG(q, [0.08, 0.33, 0.58, 0.83], 4.8, 'fill="#fff" stroke="#ff3b2f" stroke-width=".8" stroke-linejoin="round"')
     + `<circle cx="${((x0 - minx) / s).toFixed(1)}" cy="${((z0 - minz) / s).toFixed(1)}" r="2.1" fill="#fff"/><circle cx="${((x0 - minx) / s).toFixed(1)}" cy="${((z0 - minz) / s).toFixed(1)}" r="1.1" fill="#111"/></svg>`;
 }
 
@@ -301,8 +326,11 @@ export function outlineSVG(pts) {
   let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
   for (const [x, z] of pts) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
   const w = maxx - minx, h = maxz - minz, s = Math.max(w, h);
-  const d = pts.map(([x, z], i) => `${i ? 'L' : 'M'}${(((x - minx) / s) * 100 + (100 - (w / s) * 100) / 2).toFixed(1)},${(((z - minz) / s) * 100 + (100 - (h / s) * 100) / 2).toFixed(1)}`).join('') + 'Z';
-  return `<svg viewBox="-6 -6 112 112" preserveAspectRatio="xMidYMid meet"><path d="${d}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="9" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>`;
+  const q = pts.map(([x, z]) => [((x - minx) / s) * 100 + (100 - (w / s) * 100) / 2, ((z - minz) / s) * 100 + (100 - (h / s) * 100) / 2]);
+  const d = q.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('') + 'Z';
+  // 09-12: una punta di freccia poco dopo il via, per il senso di guida
+  return `<svg viewBox="-6 -6 112 112" preserveAspectRatio="xMidYMid meet"><path d="${d}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="9" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`
+    + `${frecceSVG(q, [0.15], 30, 'fill="#ff3b2f" stroke="#fff" stroke-width="4" stroke-linejoin="round"')}</svg>`;
 }
 
 // ------------------------------------------------------------------ HUD

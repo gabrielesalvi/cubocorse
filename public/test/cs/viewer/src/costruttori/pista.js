@@ -33,13 +33,13 @@ export function settori(circuito, terreno, bordi = null, alza = null) {
 
 function etichetta(html, classe, x, y, z, suClic) {
   const el = document.createElement('div'); el.className = classe; el.innerHTML = html;
-  if (suClic) { el.style.pointerEvents = 'auto'; el.addEventListener('click', (e) => { e.stopPropagation(); suClic(); }); }
+  if (suClic) { el.style.pointerEvents = 'auto'; el.addEventListener('click', (e) => { e.stopPropagation(); suClic(el); }); }
   const o = new CSS2DObject(el); o.position.set(x, y, z); return o;
 }
 
 export function etichetteCurve(circuito, suClic) {
   const g = new THREE.Group(); g.name = 'etichette-curve';
-  for (const c of circuito.curve) g.add(etichetta(`<span class="num">${c.numero}</span>${c.nome}`, 'etc-curva', c.xy[0], c.xy[1], c.z + 7, () => suClic(c)));
+  rifaiEtichetteCurve(g, circuito.curve, suClic);
   const p = circuito.asse.punti[0];
   const sp = circuito.partenza?.linea_partenza_s;
   if (sp == null || Math.abs(sp % circuito.lunghezza_m) < 1) g.add(etichetta('START / FINISH', 'etc-partenza', p[0], p[1], p[2] + 9));
@@ -48,6 +48,16 @@ export function etichetteCurve(circuito, suClic) {
     g.add(etichetta('FINISH', 'etc-partenza', p[0], p[1], p[2] + 9), etichetta('START', 'etc-partenza', q[0], q[1], q[2] + 12));
   }
   return g;
+}
+
+// 27-11: nome in uno span a parte e numero nel dataset, per rinominarla al volo (ui/nomicurve.js); al clic anche l'elemento.
+// Rifà solo le etichette delle curve del gruppo (curve aggiunte o tolte: cambiano i numeri), START/FINISH restano
+export function rifaiEtichetteCurve(g, curve, suClic) {
+  for (const o of g.children.filter((o) => o.element?.classList.contains('etc-curva'))) g.remove(o);
+  for (const c of curve) {
+    const o = etichetta(`<span class="num">${c.numero}</span><span class="etc-nome"></span>`, 'etc-curva' + (c.aggiunta ? ' aggiunta' : ''), c.xy[0], c.xy[1], (c.z ?? 0) + 7, (el) => suClic(c, el));
+    o.element.dataset.numero = c.numero; o.element.querySelector('.etc-nome').textContent = c.nome; g.add(o);
+  }
 }
 
 export function etichetteLandmark(circuito, terreno) {

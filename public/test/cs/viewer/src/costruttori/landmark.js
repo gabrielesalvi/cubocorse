@@ -6,6 +6,10 @@
 // 09-11-2026 (edifici fedeli senza etichetta): portici continui su strada (soffitti di portico DBT, pilastri o archi,
 // vetrine sotto), vetrine, tende da sole, dehors con ombrelloni, insegne accese, neon (tubi e scritte che brillano col
 // bagliore della qualità Ultra), muro di cinta con cancello.
+// 21-11 (foto di Street View dei landmark di Gabriele): più file di finestre diverse (cimase, grate, balconcini), fasce
+// orizzontali, gronda rialzata (alza), testa sporgente delle torri, comignoli, colonne tonde, tettoie a sbalzo (anche
+// curve, vetrate coi tiranti), oculi, portali ad arco con conci e scritta lungo l'arco, dipinti (meridiana, murale, stemma,
+// cornice dipinta, vetrofanie, locandine).
 import * as THREE from 'three';
 import { forma, suddividi } from './geom.js';
 
@@ -97,6 +101,24 @@ class Pezzi {
       this.tri(c, p(2 * Math.PI * i / seg), p(2 * Math.PI * (i + 1) / seg), k);
     }
   }
+  /** 21-11: prisma verticale a sezione poligonale (colonne, pilastri tondi), raggio r, da z0 a z1 */
+  cilindro(x, y, r, z0, z1, k, seg = 8) {
+    for (let i = 0; i < seg; i++) {
+      const a0 = 2 * Math.PI * i / seg, a1 = 2 * Math.PI * (i + 1) / seg;
+      const p = [x + Math.cos(a0) * r, y + Math.sin(a0) * r], q = [x + Math.cos(a1) * r, y + Math.sin(a1) * r];
+      this.quad([p[0], p[1], z0], [q[0], q[1], z0], [q[0], q[1], z1], [p[0], p[1], z1], k);
+      this.tri([x, y, z1], [p[0], p[1], z1], [q[0], q[1], z1], k);
+    }
+  }
+  /** 21-11: anello verticale (cornice di un arco o di un oculo) fra i raggi r0 e r1, da a0 a a1 (radianti, 0 = destra) */
+  corona(x, y, t, n, off, r0, r1, z, k, a0 = 0, a1 = Math.PI, seg = 10) {
+    const ox = x + n[0] * off, oy = y + n[1] * off;
+    const p = (a, r) => [ox + t[0] * Math.cos(a) * r, oy + t[1] * Math.cos(a) * r, z + Math.sin(a) * r];
+    for (let i = 0; i < seg; i++) {
+      const b0 = a0 + (a1 - a0) * i / seg, b1 = a0 + (a1 - a0) * (i + 1) / seg;
+      this.quad(p(b0, r0), p(b0, r1), p(b1, r1), p(b1, r0), k);
+    }
+  }
   /** poligono orizzontale (soffitto, pavimento) a quota z */
   piano(R, z, k) {
     const a = new THREE.ShapeGeometry(forma({ anello: R, buchi: [] }, 1e9)).toNonIndexed().attributes.position.array;
@@ -156,7 +178,8 @@ function tetto(P, v, R, buchi, r, z0, fz) {
 
 // ------------------------------------------------------------------ un volume
 function volume(P, e, v, ctx, extra = {}) {
-  const R = e.anello, r = extra.r || rettangolo(R), base = e.base, z0 = base + (extra.h ?? e.h);
+  // 21-11: «alza» (m) = gronda più alta del DBT 2009 (edificio rifatto o rialzato dopo, misurato sulle foto)
+  const R = e.anello, r = extra.r || rettangolo(R), base = e.base, z0 = base + (extra.h ?? (e.h + (v.alza || 0)));
   const fz = extra.fz || funzioneTetto(v, R, r, z0);
   const T = v.tetto || { forma: 'piano' }, piano = T.forma === 'piano', par = piano ? (T.parapetto || 0) : 0;
   const kp = C(v.parete || '#ddd'), kz = v.zoccolo ? C(v.zoccolo.colore) : kp, zh = v.zoccolo?.h || 0, kc = v.cornice ? C(v.cornice) : kp;
@@ -168,7 +191,7 @@ function volume(P, e, v, ctx, extra = {}) {
       const t = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], n = [t[1] * orient, -t[0] * orient];
       if (anello === R && extra.salta?.(i)) continue;                              // 09-11: lato addossato a un altro volume
       if (anello === R) lati.push({ p, q, len, t, n });
-      const pezzi = piano || T.forma === 'padiglione' ? 1 : Math.max(1, Math.ceil(len / 1.0));
+      const pezzi = piano || T.forma === 'padiglione' ? 1 : Math.max(1, Math.ceil(len / (extra.passoPareti || 1.0)));   // 22-11: passoPareti più largo nei blocchi del mondo
       for (let j = 0; j < pezzi; j++) {
         const a = [p[0] + (q[0] - p[0]) * j / pezzi, p[1] + (q[1] - p[1]) * j / pezzi], b = [p[0] + (q[0] - p[0]) * (j + 1) / pezzi, p[1] + (q[1] - p[1]) * (j + 1) / pezzi];
         const fasce = [[base - 0.6, base + zh, kz], [base + zh, z0 - (v.cornice ? 0.4 : 0), kp]];
@@ -180,11 +203,24 @@ function volume(P, e, v, ctx, extra = {}) {
     }
   }
   if (!extra.senzaTetto) tetto(P, v, R, e.buchi, r, z0, fz);
-  // finestre
-  const F = v.finestre;
-  if (F) {
+  // 21-11: fasce orizzontali sulle pareti (granito a righe, intonaco a bande): [{da, a, h, passo, colore, lati}] (m da terra)
+  for (const B of [].concat(v.fasce || [])) {
+    const kb = C(B.colore || '#555'), lf = B.lati ? B.lati.map((x) => (Array.isArray(x) ? x : DIR[x])) : null;
+    const da = B.da ?? 0, a = Math.min(B.a ?? (z0 - base), z0 - base), h = B.h || 0.4, passo = B.passo || 99;
+    for (const L of lati) {
+      if (lf && !lf.some((d) => dot(d, L.n) > 0.6)) continue;
+      const m = [L.p[0] + L.t[0] * L.len / 2, L.p[1] + L.t[1] * L.len / 2];
+      for (let z = da; z + 0.01 < a; z += passo) {
+        if (ctx.coperto(m[0] + L.n[0] * 0.5, m[1] + L.n[1] * 0.5, base + z + h / 2, e)) continue;
+        P.pannello(m[0], m[1], L.t, L.n, 0.035, L.len + 0.02, base + z, base + Math.min(z + h, a), kb);
+      }
+    }
+  }
+  // finestre (21-11: anche più file diverse, una per piano: finestre = [{...}, {...}])
+  for (const F of [].concat(v.finestre || [])) {
     const kf = C(F.colore || '#333'), ks = F.persiane && C(F.persiane), kcf = F.cornice && C(F.cornice);
-    const lf = F.lati ? F.lati.map((x) => DIR[x]) : null;
+    const kti = F.timpano && C(F.timpano), kg = F.grata && C(F.grata), kr = F.ringhiera && C(F.ringhiera);
+    const lf = F.lati ? F.lati.map((x) => (Array.isArray(x) ? x : DIR[x])) : null;
     for (const L of lati) {
       if (L.len < (F.larghezza || 1) + 1.2) continue;
       if (lf && !lf.some((d) => dot(d, L.n) > 0.6)) continue;
@@ -198,9 +234,21 @@ function volume(P, e, v, ctx, extra = {}) {
           if (ctx.coperto(x + L.n[0] * 0.5, y + L.n[1] * 0.5, za, e) || ctx.escluso(x, y, za, zb)) continue;
           const lw = F.larghezza || 1.1;
           if (kcf) P.pannello(x, y, L.t, L.n, 0.03, lw + 0.3, za - 0.15, zb + 0.15, kcf);
+          if (kti) {                                                               // cimasa in stucco sopra la finestra (palazzi storici)
+            P.pannello(x, y, L.t, L.n, 0.035, lw + 0.5, zb + 0.15, zb + 0.32, kti);
+            P.arco(x, y, L.t, L.n, 0.04, lw / 2 + 0.12, zb + 0.32, kti, 6);
+          }
           if (F.lunetta) { P.pannello(x, y, L.t, L.n, 0.05, lw, za, za + (zb - za) * 0.45, kf); P.arco(x, y, L.t, L.n, 0.05, lw / 2, za + (zb - za) * 0.45, kf); }
           else P.pannello(x, y, L.t, L.n, 0.05, lw, za, zb, kf);
+          if (kg) for (const f of [-0.3, 0, 0.3]) P.pannello(x + L.t[0] * f * lw, y + L.t[1] * f * lw, L.t, L.n, 0.065, 0.05, za, zb, kg);   // grata
           if (ks) for (const sg of [-1, 1]) P.pannello(x + L.t[0] * sg * lw * 0.78, y + L.t[1] * sg * lw * 0.78, L.t, L.n, 0.06, lw * 0.5, za, zb, ks);
+          if (kr) {                                                                // balconcino con ringhiera
+            const c = [x + L.n[0] * 0.25, y + L.n[1] * 0.25];
+            P.scatola(c[0], c[1], L.t, lw + 0.5, 0.5, za - 0.15, za - 0.03, C(F.soletta || '#d9d4ca'));
+            const f = [x + L.n[0] * 0.48, y + L.n[1] * 0.48], lr = lw + 0.5, nb = Math.max(3, Math.round(lr / 0.13));   // corrimano, traverso e bacchette
+            P.scatola(f[0], f[1], L.t, lr, 0.05, za + 0.86, za + 0.92, kr); P.scatola(f[0], f[1], L.t, lr, 0.04, za + 0.06, za + 0.1, kr);
+            for (let j = 0; j <= nb; j++) { const s = -lr / 2 + lr * j / nb; P.scatola(f[0] + L.t[0] * s, f[1] + L.t[1] * s, L.t, 0.025, 0.025, za - 0.03, za + 0.88, kr); }
+          }
         }
       }
     }
@@ -390,6 +438,185 @@ function lucernari(P, e, v, info) {
   }
 }
 
+// ------------------------------------------------------------------ 21-11: elementi dalle foto di Street View di Gabriele
+/** testa sporgente in cima a una torre (Hotel President): {sporgenza, h, colore, fasce: {colore, h, passo}, finestre: colore} */
+function testa(P, e, v, info) {
+  const K = v.testa, r = info.r, s = K.sporgenza ?? 0.8, h = K.h || 2.2, z1 = info.z0 + (K.sopra || 0), z0 = z1 - h, k = C(K.colore || v.parete || '#ccc');
+  P.scatola(r.c[0], r.c[1], r.u, r.L + 2 * s, r.W + 2 * s, z0, z1, k);
+  P.scatola(r.c[0], r.c[1], r.u, r.L + 2 * s + 0.1, r.W + 2 * s + 0.1, z0 - 0.05, z0 + 0.05, k);
+  if (K.fasce) for (let z = z0 + 0.15; z + 0.05 < z1; z += K.fasce.passo || 0.8)
+    P.scatola(r.c[0], r.c[1], r.u, r.L + 2 * s + 0.04, r.W + 2 * s + 0.04, z, Math.min(z + (K.fasce.h || 0.3), z1 - 0.05), C(K.fasce.colore), k);
+  if (K.finestre) P.scatola(r.c[0], r.c[1], r.u, r.L + 2 * s + 0.06, r.W + 2 * s + 0.06, z0 + h * 0.35, z0 + h * 0.65, C(K.finestre), k);
+}
+/** comignoli sul colmo del tetto: {n, colore, h} */
+function camini(P, e, v, info) {
+  const K = v.camini, r = info.r, n = K.n || 2, k = C(K.colore || '#a8664c');
+  for (let i = 0; i < n; i++) {
+    const s = -r.L / 2 + r.L * (i + 0.5) / n, x = r.c[0] + r.u[0] * s, y = r.c[1] + r.u[1] * s, z = info.fz(x, y);
+    P.scatola(x, y, r.u, 0.75, 0.75, z - 0.4, z + (K.h || 1.8), k);
+    P.scatola(x, y, r.u, 1.0, 1.0, z + (K.h || 1.8), z + (K.h || 1.8) + 0.25, k);
+  }
+}
+/** colonne tonde davanti a un lato: [{lato, n, passo, spostamento, distanza, r, h, colore}] */
+function colonne(P, e, v, info) {
+  for (const K of [].concat(v.colonne)) {
+    const S = facciataVera(e.anello, info.r, K.lato), n = K.n || 1, k = C(K.colore || '#b8323a');
+    for (let i = 0; i < n; i++) {
+      const a = (K.spostamento || 0) + (i - (n - 1) / 2) * (K.passo || 3), d = K.distanza ?? 0.8;
+      P.cilindro(S.m[0] + S.t[0] * a + S.n[0] * d, S.m[1] + S.t[1] * a + S.n[1] * d, K.r || 0.25, e.base - 0.2, e.base + (K.h || 3.2), k, 10);
+    }
+  }
+}
+/**
+ * tettoie a sbalzo: [{lato, spostamento, larghezza (vuota = tutto il lato), profondita, z, spessore, colore, bordo, curva,
+ * tiranti (colore: tiranti obliqui dalla parete al bordo), alto (m sopra la tettoia dove attaccano i tiranti), pilastri ([pos lungo il lato])}]
+ */
+function tettoie(P, e, v, info) {
+  for (const K of [].concat(v.tettoie)) {
+    const S = facciataVera(e.anello, info.r, K.lato), w = K.larghezza || S.len, d = K.profondita || 1.5, z = e.base + (K.z ?? 3), sp = K.spessore || 0.18;
+    const sp0 = K.spostamento || 0, k = C(K.colore || '#cfd6d8'), kb = C(K.bordo || K.colore || '#cfd6d8');
+    const W = (a, o) => [S.m[0] + S.t[0] * (sp0 + a) + S.n[0] * o, S.m[1] + S.t[1] * (sp0 + a) + S.n[1] * o];
+    const pts = [];                                                              // pianta: lungo la parete, poi il bordo (dritto o a semi-ellisse)
+    if (K.curva) { for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; pts.push([-Math.cos(a) * w / 2, Math.sin(a) * d]); } }
+    else pts.push([-w / 2, 0], [-w / 2, d], [w / 2, d], [w / 2, 0]);
+    const R = pts.map(([a, o]) => W(a, o + 0.05));
+    P.piano(R, z, k); P.piano(R, z + sp, k);
+    for (let i = 0; i < R.length - 1; i++) P.quad([...R[i], z], [...R[i + 1], z], [...R[i + 1], z + sp], [...R[i], z + sp], kb);
+    if (K.tiranti) {
+      const kt = C(K.tiranti), nt = Math.max(2, Math.round(w / 2.6)), zA = z + sp + (K.alto ?? 1.4);
+      for (let i = 0; i < nt; i++) {
+        const a = -w / 2 + w * (i + 0.5) / nt, o = K.curva ? Math.sqrt(Math.max(0, 1 - (2 * a / w) ** 2)) * d : d;
+        P.tubo([...W(a, 0.05), zA], [...W(a, o - 0.1), z + sp], 0.06, kt);
+      }
+    }
+    for (const a of K.pilastri || []) { const q = W(a, d - 0.35); P.cilindro(q[0], q[1], K.r_pilastri || 0.18, e.base - 0.2, z, C(K.colore_pilastri || '#9aa0a3')); }
+  }
+}
+/** finestre tonde: [{lato, z, r, n, passo, spostamento, colore, cornice}] */
+function oculi(P, e, v, info) {
+  for (const K of [].concat(v.oculi)) {
+    const S = facciataVera(e.anello, info.r, K.lato), n = K.n || 1, rr = K.r || 0.45, z = e.base + K.z;
+    for (let i = 0; i < n; i++) {
+      const a = (K.spostamento || 0) + (i - (n - 1) / 2) * (K.passo || 4), x = S.m[0] + S.t[0] * a, y = S.m[1] + S.t[1] * a;
+      if (K.cornice) P.corona(x, y, S.t, S.n, 0.04, rr - 0.02, rr + 0.16, z, C(K.cornice), 0, 2 * Math.PI, 14);
+      P.disco(x, y, S.t, S.n, 0.05, rr, z, C(K.colore || '#2c3035'), 14);
+    }
+  }
+}
+/** testo lungo un arco (texture trasparente): la fascia dell'arco va da r0 a r1 (frazioni della metà larghezza) */
+function scrittaArco(testo, { colore = '#7a3b1e', font = 'bold 64px Georgia, serif', r0 = 0.62, r1 = 1.0 } = {}) {
+  if (typeof document === 'undefined') return null;
+  const W = 1024, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), cx = W / 2, cy = H, rr = (r0 + r1) / 2 * W / 2, px = Math.round((r1 - r0) * W / 2 * 0.62);
+  g.font = font.replace(/\d+px/, px + 'px'); g.fillStyle = colore; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lettere = [...testo], larg = lettere.map((c) => g.measureText(c).width), tot = larg.reduce((a, b) => a + b, 0) * 1.08;
+  let ang = -Math.PI / 2 - Math.min(Math.PI * 0.78, tot / rr) / 2; const passo = Math.min(Math.PI * 0.78, tot / rr) / tot;
+  lettere.forEach((c, i) => {
+    const a = ang + larg[i] * 1.08 * passo / 2;
+    g.save(); g.translate(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); g.rotate(a + Math.PI / 2); g.fillText(c, 0, 0); g.restore();
+    ang += larg[i] * 1.08 * passo;
+  });
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+  return tx;
+}
+/**
+ * portali ad arco (anche finestroni ad arco con z0 > 0): [{lato, spostamento, larghezza, altezza (in chiave, da terra),
+ * z0, colore (anta o vetro), cornice, sp (larghezza della cornice), bugnato (secondo colore dei conci), scritta: {testo, colore, font}}]
+ */
+function portali(P, e, v, info, ctx, extraMesh) {
+  for (const K of [].concat(v.portali)) {
+    const S = facciataVera(e.anello, info.r, K.lato), w = K.larghezza || 2.4, R = w / 2, sp = K.sp ?? 0.45, z0 = e.base + (K.z0 || 0);
+    const zi = e.base + (K.altezza || 4) - R, a = K.spostamento || 0, x = S.m[0] + S.t[0] * a, y = S.m[1] + S.t[1] * a;
+    const kd = C(K.colore || '#3d302a'), kc = C(K.cornice || '#e8e0cf'), kb = K.bugnato ? C(K.bugnato) : kc;
+    P.pannello(x, y, S.t, S.n, 0.06, w, z0, zi, kd); P.arco(x, y, S.t, S.n, 0.06, R, zi, kd, 12);
+    if (K.grata) for (let f = -0.4; f <= 0.41; f += 0.2) P.pannello(x + S.t[0] * f * w, y + S.t[1] * f * w, S.t, S.n, 0.075, 0.05, z0, zi + Math.sqrt(Math.max(0, 1 - (2 * f) ** 2)) * R, C(K.grata));
+    if (sp > 0) {
+      const nc = Math.max(2, Math.round((zi - z0) / 0.55));                     // stipiti (a conci alterni se bugnato)
+      for (const sg of [-1, 1]) for (let j = 0; j < nc; j++) {
+        const q = [x + S.t[0] * sg * (R + sp / 2), y + S.t[1] * sg * (R + sp / 2)];
+        P.pannello(q[0], q[1], S.t, S.n, 0.045 + (j % 2 && K.bugnato ? 0.03 : 0), sp + (j % 2 ? 0 : 0.1), z0 + (zi - z0) * j / nc, z0 + (zi - z0) * (j + 1) / nc, j % 2 ? kb : kc);
+      }
+      const nseg = 9;
+      for (let j = 0; j < nseg; j++) P.corona(x, y, S.t, S.n, 0.05 + (j % 2 && K.bugnato ? 0.03 : 0), R, R + sp, zi, j % 2 ? kb : kc, Math.PI * j / nseg, Math.PI * (j + 1) / nseg, 2);
+    }
+    if (K.scritta) {
+      const rr = R + sp, tx = scrittaArco(K.scritta.testo, { colore: K.scritta.colore, font: K.scritta.font, r0: R / rr + 0.02, r1: 0.98 });
+      if (tx) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * rr, rr), new THREE.MeshLambertMaterial({ map: tx, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }));
+        extraMesh.push(sulLato(m, S, a, 0.1, zi + rr / 2));
+      }
+    }
+    ctx.esclusioni.push({ m: [x, y], t: S.t, n: S.n, w: w + 2 * sp + 0.6, z0: z0 - 0.2, z1: zi + R + sp + 0.3 });
+  }
+}
+/** pseudo-casuale ripetibile (dipinti procedurali) */
+function rng(seme) { let s = seme >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+/** canvas di un dipinto sulla parete: meridiana, murale, stemma, cornice dipinta, onde (vetrofanie), locandina */
+function telaDipinto(K, W, H) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), R = rng(K.seme || 7);
+  const col = K.colore || '#3d4a5a', sf = K.sfondo || '#f2ead8';
+  if (K.tipo === 'meridiana') {
+    g.fillStyle = sf; g.fillRect(0, 0, W, H); g.strokeStyle = K.bordo || '#b0703c'; g.lineWidth = W * 0.05; g.strokeRect(W * 0.03, H * 0.03, W * 0.94, H * 0.94);
+    const ox = W / 2, oy = H * 0.14; g.strokeStyle = col; g.lineWidth = W * 0.012; g.fillStyle = col; g.font = `bold ${Math.round(W * 0.075)}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const ore = ['VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+    ore.forEach((o, i) => { const a = Math.PI * i / 12, dx = -Math.cos(a), dy = Math.sin(a), L = Math.min(W * 0.42 / Math.max(0.2, Math.abs(dx)), H * 0.72 / Math.max(0.2, dy));
+      g.beginPath(); g.moveTo(ox, oy); g.lineTo(ox + dx * L * 0.86, oy + dy * L * 0.86); g.stroke(); g.fillText(o, ox + dx * L * 0.94, oy + dy * L * 0.94); });
+    g.beginPath(); g.arc(ox, oy, W * 0.05, 0, 2 * Math.PI); g.fill();
+    if (K.testo) { g.font = `italic ${Math.round(W * 0.07)}px Georgia, serif`; g.fillText(K.testo, W / 2, H * 0.9); }
+  } else if (K.tipo === 'murale') {
+    g.fillStyle = sf; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 650; i++) {                                              // tratti verticali azzurri e grigi (canne, alberi stilizzati)
+      const x = R() * W, h = H * (0.1 + R() * 0.4), y = H * (0.03 + R() * 0.4);
+      const c = ['#5d7a8c', '#7d97a6', '#3f5f73', '#9fb4bf', '#6f8f8c'][Math.floor(R() * 5)];
+      g.strokeStyle = c; g.globalAlpha = 0.5 + R() * 0.45; g.lineWidth = 2 + R() * 4; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + (R() - 0.5) * 20, y + h * 0.3, x + (R() - 0.5) * 20, y + h * 0.7, x + (R() - 0.5) * 30, y + h); g.stroke();
+    }
+    g.globalAlpha = 1; g.fillStyle = K.fondo || '#eef0ee'; g.beginPath(); g.ellipse(W * 0.5, H * 1.12, W * 0.6, H * 0.56, 0, 0, 2 * Math.PI); g.fill();   // grande arco chiaro in basso
+  } else if (K.tipo === 'stemma') {
+    g.fillStyle = sf; g.fillRect(0, 0, W, H); g.fillStyle = col; g.beginPath(); g.ellipse(W / 2, H * 0.55, W * 0.4, H * 0.36, 0, 0, 2 * Math.PI); g.fill();
+    g.strokeStyle = K.bordo || '#f4efe4'; g.lineWidth = W * 0.03; g.stroke();
+    if (K.testo) { g.fillStyle = K.colore_testo || '#2c3a5a'; g.font = `bold ${Math.round(W * 0.1)}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const righe = K.testo.split('|'); righe.forEach((t, i) => g.fillText(t, W / 2, H * (0.12 + i * 0.1))); }
+    g.fillStyle = '#f4efe4'; g.font = `${Math.round(W * 0.28)}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('✝', W / 2, H * 0.57);
+  } else if (K.tipo === 'cornice') {
+    g.clearRect(0, 0, W, H); g.fillStyle = col; const b = Math.min(W, H) * (K.bordo_frazione || 0.16);
+    g.beginPath(); g.roundRect(0, 0, W, H, W * 0.18); g.roundRect(b, b, W - 2 * b, H - 2 * b, W * 0.08); g.fill('evenodd');
+  } else if (K.tipo === 'onde') {
+    g.fillStyle = sf; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 46; i++) {
+      const y0 = H * (i / 40) - H * 0.1, f = 2 + R() * 1.5, amp = H * (0.05 + R() * 0.08);
+      g.strokeStyle = i % 3 ? col : (K.chiaro || '#ffb3e6'); g.globalAlpha = 0.4 + R() * 0.5; g.lineWidth = H * (0.01 + R() * 0.03);
+      g.beginPath(); for (let x = 0; x <= W; x += 8) { const y = y0 + Math.sin(x / W * Math.PI * f + i * 0.7) * amp + x / W * H * 0.25; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+    }
+    g.globalAlpha = 1;
+  } else {                                                                       // locandina: cornice chiara, manifesto a colori
+    g.fillStyle = sf; g.fillRect(0, 0, W, H); g.fillStyle = col; g.fillRect(W * 0.1, H * 0.06, W * 0.8, H * 0.88);
+    for (let i = 0; i < 9; i++) { g.fillStyle = ['#e8b63c', '#2f6db3', '#d24b3a', '#f2f2f2'][i % 4]; g.globalAlpha = 0.7; g.fillRect(W * (0.15 + R() * 0.5), H * (0.1 + R() * 0.7), W * (0.1 + R() * 0.3), H * (0.04 + R() * 0.12)); }
+    g.globalAlpha = 1;
+  }
+  return cv;
+}
+/** dipinti, vetrofanie e locandine sulla parete: [{lato, spostamento, z, larghezza, altezza, tipo, colore, sfondo, testo, telaio, escludi}] */
+function dipinti(P, e, v, info, ctx, extraMesh) {
+  for (const K of [].concat(v.dipinti)) {
+    const S = facciataVera(e.anello, info.r, K.lato), w = K.larghezza || 2, h = K.altezza || 2, a = K.spostamento || 0, z = e.base + (K.z || 0);
+    const x = S.m[0] + S.t[0] * a, y = S.m[1] + S.t[1] * a, off = 0.08 + (K.sporgenza || 0);
+    if (typeof document !== 'undefined') {
+      const px = 512, cv = telaDipinto(K, px, Math.max(64, Math.round(px * h / w))), tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+      const trasp = K.tipo === 'cornice';
+      const mat = new THREE.MeshLambertMaterial({ map: tx, side: THREE.DoubleSide, transparent: trasp, alphaTest: trasp ? 0.4 : 0 });
+      extraMesh.push(sulLato(new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat), S, a, off, z + h / 2));
+    }
+    if (K.tipo === 'meridiana') P.tubo([x + S.n[0] * 0.05, y + S.n[1] * 0.05, z + h * 0.86], [x + S.n[0] * 0.75, y + S.n[1] * 0.75, z + h * 0.6], 0.05, C('#3a3a3a'));   // gnomone
+    if (K.telaio) {                                                              // portale sporgente attorno al dipinto (biblioteca)
+      const T = K.telaio, kt = C(T.colore || '#efe9da'), sp = T.sp || 0.5, pr = T.prof || 1.2, c = (aa, o) => [x + S.t[0] * aa + S.n[0] * o, y + S.t[1] * aa + S.n[1] * o];
+      for (const sg of [-1, 1]) { const q = c(sg * (w / 2 + sp / 2), pr / 2); P.scatola(q[0], q[1], S.t, sp, pr, e.base - 0.2, z + h + sp, kt); }
+      const q = c(0, pr / 2); P.scatola(q[0], q[1], S.t, w + 2 * sp, pr, z + h, z + h + sp, kt);
+      if (T.base) { const b = c(0, pr / 2); P.scatola(b[0], b[1], S.t, w + 2 * sp, pr, z - sp, z, kt); }
+    }
+    if (K.escludi !== false) ctx.esclusioni.push({ m: [x, y], t: S.t, n: S.n, w: w + 0.6 + (K.telaio ? 2 * (K.telaio.sp || 0.5) : 0), z0: z - 0.3, z1: z + h + 0.3 });
+  }
+}
+
 /** scritta su un pannello (texture da canvas): testo, colore, sfondo, larghezza (m), altezza (m), luci (bordo chiaro) */
 export function cartello(testo, { colore = '#f3ead8', sfondo = '#5a4a3a', larghezza = 3, altezza = 0.56, font = 'bold 64px Georgia, serif', bordo = null, luce = 0 } = {}) {
   if (typeof document === 'undefined') return null;
@@ -413,7 +640,7 @@ function sulLato(m, S, along, off, z) {
 }
 function insegna(e, v, info, extraMesh) {
   for (const K of [].concat(v.insegna)) {
-    const S = latoRett(info.r, K.lato), w = K.larghezza || Math.min(S.len * 0.7, K.testo.length * 0.55);
+    const S = facciataVera(e.anello, info.r, K.lato), w = K.larghezza || Math.min(S.len * 0.7, K.testo.length * 0.55);   // 21-11: facciata vera
     const m = cartello(K.testo, { colore: K.colore, sfondo: K.sfondo, larghezza: w, altezza: K.altezza || 0.7, font: K.font || 'bold 64px Georgia, serif', bordo: K.bordo, luce: K.luce });
     if (m) extraMesh.push(sulLato(m, S, K.spostamento || 0, 0.12 + (K.sporgenza || 0), e.base + K.z));
   }
@@ -504,7 +731,7 @@ function porticati(P, lm, M, vol, stili, ctx, terreno, extraMesh) {
     const Tadj = sAdj.tetto || {};
     const sopra = {
       parete: sAdj.parete || '#ddd3c4', cornice: S.pensilina ? undefined : sAdj.cornice,
-      finestre: S.pensilina ? undefined : finestreDa(sAdj.finestre, zi - zb, zt - zi),
+      finestre: S.pensilina ? undefined : [].concat(sAdj.finestre || []).map((F) => finestreDa(F, zi - zb, zt - zi)).filter(Boolean),
       tetto: pianoAdj ? { forma: 'piano', parapetto: S.pensilina ? 0.25 : (Tadj.parapetto || 0), colore: Tadj.colore || '#a7a196' }
         : { forma: 'portico', colore: Tadj.colore || '#a85d45', pendenza: Tadj.pendenza ?? 0.34, passo: 0.8 },
       ...(S.sopra || {}),
@@ -555,7 +782,7 @@ function porticati(P, lm, M, vol, stili, ctx, terreno, extraMesh) {
 /** vetrine al piano terra su un lato: [{lato, spostamento, larghezza, n, z0, z1, colore, telaio, porta (indice)}] */
 function vetrine(P, e, v, info, ctx) {
   for (const K of [].concat(v.vetrine)) {
-    const S = latoRett(info.r, K.lato), n = K.n || 1, W = K.larghezza || Math.min(S.len - 1, 3 * n), w = W / n, base = e.base;
+    const S = facciataVera(e.anello, info.r, K.lato), n = K.n || 1, W = K.larghezza || Math.min(S.len - 1, 3 * n), w = W / n, base = e.base;
     const z0 = base + (K.z0 ?? 0.3), z1 = base + (K.z1 ?? 2.6), kv = C(K.colore || '#2f3a44'), kt = C(K.telaio || '#3a3a3a');
     for (let i = 0; i < n; i++) {
       const a = (K.spostamento || 0) - W / 2 + w * (i + 0.5), x = S.m[0] + S.t[0] * a, y = S.m[1] + S.t[1] * a, porta = i === K.porta;
@@ -568,7 +795,7 @@ function vetrine(P, e, v, info, ctx) {
 /** tende da sole a falda con mantovana, anche a strisce: [{lato, spostamento, larghezza, n, z, sporgenza, calo, colore, strisce}] */
 function tende(P, e, v, info) {
   for (const K of [].concat(v.tende)) {
-    const S = latoRett(info.r, K.lato), n = K.n || 1, W = K.larghezza || 3 * n, w = W / n - 0.15, zt = e.base + (K.z ?? 3.0);
+    const S = facciataVera(e.anello, info.r, K.lato), n = K.n || 1, W = K.larghezza || 3 * n, w = W / n - 0.15, zt = e.base + (K.z ?? 3.0);
     const sp = K.sporgenza ?? 1.4, zb = zt - (K.calo ?? 0.7), cols = [C(K.colore || '#7a2430'), C(K.strisce || K.colore || '#7a2430')];
     const at = (a, o, z) => [S.m[0] + S.t[0] * a + S.n[0] * o, S.m[1] + S.t[1] * a + S.n[1] * o, z];
     for (let i = 0; i < n; i++) {
@@ -716,7 +943,7 @@ export function landmarkDettagliati(circuito, contesto, terreno) {
       esclusioni: [],
       // un punto (fuori parete) sta dentro un altro volume dello stesso landmark più alto di z?
       coperto: (x, y, z, self) => vol.some((o) => o !== self && o.base + o.h > z + 0.5 && pip(x, y, o.anello)),
-      escluso: (x, y, za) => ctx.esclusioni.some((q) => { const d = [x - q.m[0], y - q.m[1]]; return Math.abs(dot(d, q.n)) < 0.6 && Math.abs(dot(d, q.t)) < q.w / 2 && za < q.z1; }),
+      escluso: (x, y, za, zb = za) => ctx.esclusioni.some((q) => { const d = [x - q.m[0], y - q.m[1]]; return Math.abs(dot(d, q.n)) < 0.6 && Math.abs(dot(d, q.t)) < q.w / 2 && za < q.z1 && (q.z0 == null || zb > q.z0); }),
     };
     const stili = vol.map((e) => {
       const k = e.h.toFixed(2); let v = M.volumi[k] || M.volumi['*']; if (!v) return null;
@@ -737,6 +964,8 @@ export function landmarkDettagliati(circuito, contesto, terreno) {
     vol.forEach((e, i) => {
       const v = stili[i]; if (v?.portico) portico(P, e, v, info[i], ctx); if (v?.ingresso) ingresso(P, e, v, info[i], ctx, extraMesh); if (v?.pensilina) pensilina(P, e, v, info[i], ctx, extraMesh);
       if (v?.vetrine) vetrine(P, e, v, info[i], ctx);
+      if (v?.portali) portali(P, e, v, info[i], ctx, extraMesh);                // 21-11
+      if (v?.dipinti) dipinti(P, e, v, info[i], ctx, extraMesh);
     });
     vol.forEach((e, i) => {
       const v = stili[i];
@@ -753,6 +982,11 @@ export function landmarkDettagliati(circuito, contesto, terreno) {
       if (v.tende) tende(P, e, v, inf);
       if (v.dehors) dehors(P, e, v, inf, terreno);
       if (v.neon) neon(luci, e, v, inf, extraMesh);
+      if (v.testa) testa(P, e, v, inf);                                       // 21-11
+      if (v.camini) camini(P, e, v, inf);
+      if (v.colonne) colonne(P, e, v, inf);
+      if (v.tettoie) tettoie(P, e, v, inf);
+      if (v.oculi) oculi(P, e, v, inf);
     });
     for (const { e, v } of extra) volume(P, e, v, { ...ctx, coperto: () => false });
     if (M.recinto && terreno) recinto(P, M, terreno);

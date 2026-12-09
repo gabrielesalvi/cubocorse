@@ -6,6 +6,12 @@ e quella di prima resta consultabile dalla tendina dei record.
 
 ## Non ancora pubblicato
 
+### Piste
+- Roncacircuit: due varianti nuove, Marconi Ring (2,4 km) e Treangol (4,4 km), con le versioni A e B.
+- Roncacircuit, versioni B: dove TecPro e gomme toccano un muro ora stanno un po' più avanti, senza l'angolo in cui
+  ci si incastrava. I record restano validi.
+- Sulle varianti nuove si vedono anche fermate, dossi e isole spartitraffico.
+
 ### Traiettoria ideale
 - Colori dinamici: davanti all'auto il rosso compare dove devi frenare tu, alla velocità a cui stai andando (più forte
   arrivi, prima arriva il rosso); il giallo avvisa poco prima. Si sceglie nelle Impostazioni › Guida (Dinamici o Fissi,
@@ -30,6 +36,12 @@ e quella di prima resta consultabile dalla tendina dei record.
   giorno preferiti, gare (vittorie, podi, ritiri, posizione media), time trial, giri puliti, velocità massima e giro più
   veloce in media, record, giorni di fila, auto distrutte e penalità; con il dettaglio per pista e per auto.
 - Nelle Impostazioni › Info, due righe su quali dati salva il gioco.
+
+### Piste
+- roncadelle-marconi-ring A: pista nuova (v1).
+- roncadelle-marconi-ring B: pista nuova (v1).
+- roncadelle-treangol A: pista nuova (v1).
+- roncadelle-treangol B: pista nuova (v1).
 
 ## 1.1.0 — 30 novembre 2026
 

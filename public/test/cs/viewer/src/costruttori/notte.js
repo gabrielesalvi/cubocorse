@@ -6,11 +6,12 @@
 // - poche luci vere (PointLight, numero fisso per non ricompilare gli shader) si spostano sulle sorgenti più vicine al
 //   punto che si guarda: illuminano davvero asfalto, muri e auto attorno.
 import * as THREE from 'three';
+import { luciArredi } from './arredi.js';
 
 const CALDA = '#ffcf8a', FREDDA = '#dfe9ff';
 
 /** sorgenti di luce della versione v: [{ p: [x, y, z], colore, raggio, forza }] */
-export function luciNotte(dati, v, { lampioni = null } = {}) {
+export function luciNotte(dati, v, { lampioni = null, arredi = null } = {}) {
   const { circuito, comune, contesto, versioni, terreno } = dati, lv = versioni[v].livelli, out = [];
   const z = (x, y) => terreno.z(x, y);
   // lampioni (solo A: nella B non ci sono)
@@ -23,6 +24,8 @@ export function luciNotte(dati, v, { lampioni = null } = {}) {
     const a = THREE.MathUtils.degToRad(e.rot || 0), [x, y] = e.punti[0], w = e.larghezza || 6, q = e.quota ?? 3;
     out.push({ p: [x + Math.cos(a) * 3, y + Math.sin(a) * 3, z(x, y) + q + w * 0.28], colore: '#cfe0ff', raggio: 18, forza: 1.2, tipo: 'maxischermo' });
   }
+  // 30-11: lampioni e torri faro messi nell'editor (arredi = elenco dell'anteprima dell'editor, se no quello del pacchetto)
+  out.push(...luciArredi(arredi || lv.arredi?.elementi || [], terreno));
   // box: neon dentro ogni box
   for (const b of comune?.livelli?.box?.volumi || []) {
     const R = b.anello; let cx = 0, cy = 0; for (const p of R) { cx += p[0] / R.length; cy += p[1] / R.length; }
@@ -57,7 +60,8 @@ export class Notte {
       const im = new THREE.InstancedMesh(geo, mat, n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
       sorgenti.forEach((L, i) => {
         const r = L.raggio * 1.6;
-        m.compose(p.set(L.p[0], L.p[1], terreno.z(L.p[0], L.p[1]) + 0.2), q, s.set(r, r, 1)); im.setMatrixAt(i, m);
+        const [ax, ay] = L.terra || L.p;                              // 30-11: le torri faro illuminano davanti a sé, non ai loro piedi
+        m.compose(p.set(ax, ay, terreno.z(ax, ay) + 0.2), q, s.set(r, r, 1)); im.setMatrixAt(i, m);
         im.setColorAt(i, c.set(L.colore).multiplyScalar(0.55 * L.forza));
       });
       im.computeBoundingSphere(); im.name = 'Aloni'; im.renderOrder = 3; this.g.add(im);
@@ -78,11 +82,12 @@ export class Notte {
   aggiorna(x, y, dt = 1) {
     if (!this.g.visible) return;
     this._t += dt; if (this._t < 0.3) return; this._t = 0;
-    const ord = this.S.map((L, i) => [Math.hypot(L.p[0] - x, L.p[1] - y), i]).sort((a, b) => a[0] - b[0]);
+    // 30-11: le sorgenti grandi (torri faro) passano davanti ai lampioni: conta la distanza meno il raggio
+    const ord = this.S.map((L, i) => [Math.hypot(L.p[0] - x, L.p[1] - y) - Math.max(0, L.raggio - 20), i]).sort((a, b) => a[0] - b[0]);
     this.luci.forEach((l, k) => {
       const e = ord[k]; if (!e || e[0] > 260) { l.intensity = 0; return; }
       const L = this.S[e[1]]; l.position.set(L.p[0], L.p[1], L.p[2] - 0.4); l.color.set(L.colore);
-      l.distance = L.raggio * 2.4; l.intensity = 45 * L.forza;
+      l.distance = L.raggio * 2.4; l.intensity = 45 * (L.forzaLuce ?? L.forza);   // 30-11: le torri faro hanno la lampada a 30 m: più forte
     });
   }
 }

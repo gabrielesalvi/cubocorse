@@ -59,8 +59,15 @@
     "gioco": "1.0.0",
     "fisica": 1,
     "pacchetto": 1,
-    "impronta": "bc465070013b",
-    "nota": "prima versione ufficiale (Cubo Corse 1.0)"
+    "impronta": "4090eadb88cd",
+    "nota": "prima versione ufficiale (Cubo Corse 1.0)",
+    "ritocchi": [
+     {
+      "dal": "2026-12-09",
+      "impronta_prima": "bc465070013b",
+      "nota": "TecPro e gomme 25 cm verso la pista ai capi contro i muri (angolino del 27-11): giro dell'IA invariato, decisione di Gabriele 09-12"
+     }
+    ]
    }
   ],
   "roncadelle-nenni-A": [
@@ -81,8 +88,59 @@
     "gioco": "1.0.0",
     "fisica": 1,
     "pacchetto": 1,
-    "impronta": "966c206b4d3d",
-    "nota": "prima versione ufficiale (Cubo Corse 1.0)"
+    "impronta": "5812212c4aa3",
+    "nota": "prima versione ufficiale (Cubo Corse 1.0)",
+    "ritocchi": [
+     {
+      "dal": "2026-12-09",
+      "impronta_prima": "966c206b4d3d",
+      "nota": "TecPro e gomme 25 cm verso la pista ai capi contro i muri (angolino del 27-11): giro dell'IA invariato, decisione di Gabriele 09-12"
+     }
+    ]
+   }
+  ],
+  "roncadelle-marconi-ring-A": [
+   {
+    "v": 1,
+    "dal": "2026-12-09",
+    "gioco": null,
+    "fisica": 1,
+    "pacchetto": 1,
+    "impronta": "2444edbe5a5f",
+    "nota": "pista nuova"
+   }
+  ],
+  "roncadelle-marconi-ring-B": [
+   {
+    "v": 1,
+    "dal": "2026-12-09",
+    "gioco": null,
+    "fisica": 1,
+    "pacchetto": 1,
+    "impronta": "848ec98ed3af",
+    "nota": "pista nuova"
+   }
+  ],
+  "roncadelle-treangol-A": [
+   {
+    "v": 1,
+    "dal": "2026-12-09",
+    "gioco": null,
+    "fisica": 1,
+    "pacchetto": 1,
+    "impronta": "118eb73551d3",
+    "nota": "pista nuova"
+   }
+  ],
+  "roncadelle-treangol-B": [
+   {
+    "v": 1,
+    "dal": "2026-12-09",
+    "gioco": null,
+    "fisica": 1,
+    "pacchetto": 1,
+    "impronta": "2129528198ff",
+    "nota": "pista nuova"
    }
   ]
  }

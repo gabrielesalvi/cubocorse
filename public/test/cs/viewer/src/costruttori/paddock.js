@@ -128,10 +128,43 @@ export function paddock(dati, v) {
   const A = circuito.asse.punti, n0 = A.length, i0 = 0, a = A[(i0 - 1 + n0) % n0], b = A[(i0 + 1) % n0];
   const tl = Math.hypot(b[0] - a[0], b[1] - a[1]), T = [(b[0] - a[0]) / tl, (b[1] - a[1]) / tl], N = [T[1], -T[0]];   // N = destra
   const bb = V.bordi_barriera || null, bp = V.bordi_pista;
-  const sx = (bb ? bb.sinistra[0] : bp.sinistra[0] + 1.5) + 1.3, dx = (bb ? bb.destra[0] : bp.destra[0] + 1.5) + 1.3;
+  let sx = (bb ? bb.sinistra[0] : bp.sinistra[0] + 1.5) + 1.3, dx = (bb ? bb.destra[0] : bp.destra[0] + 1.5) + 1.3;
   const O = A[i0], zg = terreno.z(O[0], O[1]), H = 6.6, kT = C('#9aa1a8'), kS = C('#2a2d31');
   const at = (lat, lon = 0) => [O[0] + N[0] * lat + T[0] * lon, O[1] + N[1] * lat + T[1] * lon];
-  for (const lat of [-sx, dx]) { const q = at(lat); const zq = terreno.z(q[0], q[1]); P.scatola(q[0], q[1], T, 0.8, 0.8, zq - 0.2, zg + H + 1.3, kT); P.scatola(q[0], q[1], T, 1.2, 1.2, zq - 0.2, zq + 0.6, C('#c9ccce')); }
+  // 26-11 (Gabriele, proposta D): il pilone non sta mai nella corsia box. Si sposta lungo il traguardo, verso l'esterno,
+  // finché esce da corsia e piazzale (più 1 m oltre la base) e da pista e vie di fuga; se lì c'è un box appoggia sul suo
+  // tetto, se c'è un edificio si ferma prima del muro. La trave si allunga e scavalca la corsia (6,6 m da terra).
+  const anelli = (l) => (l?.poligoni || []).map((q) => q.anello).filter((R) => R && R.length > 2);
+  const conBox = (R) => { let a = [1e9, 1e9, -1e9, -1e9]; for (const q of R) a = [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[0]), Math.max(a[3], q[1])]; return { R, a }; };
+  const vicini = (L_, r) => L_.filter(({ a }) => !(a[2] < O[0] - r || a[0] > O[0] + r || a[3] < O[1] - r || a[1] > O[1] + r));
+  const CB = vicini(anelli(lv.corsia_box).map(conBox), 70);
+  const GUIDA = vicini([...anelli(lv.pista), ...anelli(lv.fuga_asfalto), ...anelli(lv.fuga_erba), ...anelli(lv.fuga_ghiaia)].map(conBox), 70);
+  const BOXV = vicini(box.map((b) => ({ ...conBox(b.anello), b })), 70);
+  const EDI = vicini((dati.contesto?.edifici || []).filter((e) => e.anello?.length > 2).map((e) => conBox(e.anello)), 70);
+  const inA = (x, y, { R, a }) => x >= a[0] && x <= a[2] && y >= a[1] && y <= a[3] && pip(x, y, R);
+  const distA = (x, y, { R }) => { let d = 1e9; for (let i = 0, j = R.length - 1; i < R.length; j = i++) { const p = R[j], q = R[i], ex = q[0] - p[0], ey = q[1] - p[1], l2 = ex * ex + ey * ey || 1;
+    const u = Math.max(0, Math.min(1, ((x - p[0]) * ex + (y - p[1]) * ey) / l2)); d = Math.min(d, Math.hypot(x - p[0] - ex * u, y - p[1] - ey * u)); } return d; };
+  const MARG = 1.0 + 0.6;                                                                               // 1 m oltre la base (1,2 m)
+  const piede = (lat0, sg) => {                                                                          // -> {lat, z0 (null = terreno)}
+    const libero = (x, y) => !CB.some((c) => inA(x, y, c) || distA(x, y, c) < MARG) && !GUIDA.some((c) => inA(x, y, c));
+    let q = at(sg * lat0);
+    if (!CB.length || libero(q[0], q[1])) return { lat: lat0, z0: null };
+    let prima = lat0;
+    for (let l = lat0 + 0.25; l <= lat0 + 45; l += 0.25) {
+      q = at(sg * l);
+      if (EDI.some((c) => inA(q[0], q[1], c))) return { lat: prima, z0: null };                         // edificio: prima del muro
+      const bx = BOXV.find((c) => inA(q[0], q[1], c));
+      if (bx && !CB.some((c) => inA(q[0], q[1], c))) return { lat: l + 0.8, z0: bx.b.base + bx.b.h };   // sul tetto del box
+      if (libero(q[0], q[1])) return { lat: l, z0: null };
+      prima = l;
+    }
+    return { lat: lat0, z0: null };
+  };
+  const pS = piede(sx, -1), pD = piede(dx, 1); sx = pS.lat; dx = pD.lat;
+  for (const [lat, z0] of [[-sx, pS.z0], [dx, pD.z0]]) {
+    const q = at(lat); const zq = z0 ?? terreno.z(q[0], q[1]);
+    P.scatola(q[0], q[1], T, 0.8, 0.8, zq - 0.2, zg + H + 1.3, kT); P.scatola(q[0], q[1], T, 1.2, 1.2, zq - 0.2, zq + 0.6, C('#c9ccce'));
+  }
   const span = sx + dx, mid = at((dx - sx) / 2);
   for (const dz of [0, 1.1]) for (const lon of [-0.35, 0.35]) { const q = at((dx - sx) / 2, lon); P.scatola(q[0], q[1], N, span, 0.18, zg + H + dz, zg + H + dz + 0.18, kT); }
   for (let k = 0; k <= Math.floor(span / 1.6); k++) {                                                   // montanti della trave reticolare

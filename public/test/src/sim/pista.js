@@ -12,6 +12,7 @@
 // più il rialzo in curva; sul cavalcavia e sulle rampe, la quota dell'impalcato.
 
 import { finisci, finisciAPezzi } from '../cedi.js';
+import { preparaAvanti } from '../../cs/viewer/src/costruttori/avanti.js';   // 04-12, da Circuit Studio (27-11)
 import { Track, SURF, BAR } from './track.js';
 
 const PASSO = 2;
@@ -287,12 +288,17 @@ const CORPO = {
   barriera: [-0.125, 0.125], varco: [-0.125, 0.125], muretto_box: [-0.15, 0.15], transenna: [-0.1, 0.1],
   guardrail: [-0.05, 0.25], parapetto: [-0.1, 0.3], assorbitore: [0, 1.0], pneumatici: [0, 1.1], recinzione: [-0.1, 0.1],
 };
+// 27-11 in Circuit Studio, 04-12 qui (Gabriele: «quando un muro e un tecpro sono contigui il muro sporge verso la pista…
+// angolino infame in cui è facile incastrarsi; vorrei il contrario»): TecPro e gomme spostati verso la pista di av[k]
+// (25 cm, 12,5 ai capi che toccano un muro, con raccordo): cs/viewer/src/costruttori/avanti.js, lo stesso del disegno.
 export function solidiDaPacchetto(lv, terreno) {
   const out = [];
   const linee = [...(lv.barriere?.linee || []), ...(lv.muretto_box?.linee || []).map((l) => ({ ...l, tipo: 'muretto_box' }))];
+  const avanti = preparaAvanti(lv.barriere?.linee);
   for (const l of linee) {
-    const P = l.punti; if (!P || P.length < 2) continue;
-    const [a, b] = CORPO[l.tipo] || CORPO.barriera, off = (a + b) / 2, r = (b - a) / 2;
+    if (!l.punti || l.punti.length < 2) continue;
+    const AV = avanti(l), P = AV ? AV.punti : l.punti;
+    const [a, b] = CORPO[l.tipo] || CORPO.barriera, off0 = (a + b) / 2, r = (b - a) / 2;
     const m = P.length, pts = [];
     for (let k = 0; k < m; k++) {
       // normale destra media dei due segmenti (pacchetto: x est, y nord), allungata negli angoli (al più ×2)
@@ -304,11 +310,17 @@ export function solidiDaPacchetto(lv, terreno) {
       }
       const ln = Math.hypot(nx, ny) || 1, cnt = (k > 0) + (k < m - 1);
       const sc = (cnt === 2 ? Math.min(2, 2 / ln) : 1) / ln;     // ln = 2·cos(mezzo angolo) per due segmenti: spigolo vivo
+      const off = AV ? off0 - AV.av[k] : off0;                       // 27-11: TecPro e gomme avanti verso la pista
       const x = P[k][0] + nx * sc * off, y = P[k][1] + ny * sc * off;
       const z = P[k].length > 2 ? P[k][2] : terreno.z(P[k][0], P[k][1]);
       pts.push([x, -y, z]);                                        // fisica: x, z = -y, quota
     }
     out.push({ punti: pts, tipo: TIPO_BAR[l.tipo] ?? BAR.WALL, r, nome: l.tipo });
+  }
+  // 30-11 in Circuit Studio (new jersey dall'editor, livello arredi della B): muri bassi da 61 cm alla base, solidi come le barriere
+  for (const e of lv.arredi?.elementi || []) {
+    if (e.classe !== 'newjersey' || !(e.punti?.length >= 2)) continue;
+    out.push({ punti: e.punti.map(([x, y]) => [x, -y, terreno.z(x, y)]), tipo: BAR.WALL, r: 0.3, nome: 'newjersey' });
   }
   return out;
 }
@@ -374,7 +386,8 @@ export function ostacoliCitta(dati, v) {
   const out = [];
   let scartati = 0;
   // una polilinea (pacchetto) → pezzi senza i segmenti sulla superficie guidabile e lontani dalla pista
-  const aggiungi = (pts, r, off, tipo, nome) => {
+  // 27-11 in Circuit Studio: lettera = muro dell'editor (modalità Dio, mod_ed): resta anche dove cade su pista o vie di fuga
+  const aggiungi = (pts, r, off, tipo, nome, lettera = false) => {
     let cur = [];
     const chiudi = () => { if (cur.length >= 2) out.push({ punti: cur.map(([x, y]) => [x, -y, terreno.z(x, y)]), tipo, r, nome }); cur = []; };
     for (let k = 0; k + 1 < pts.length; k++) {
@@ -383,7 +396,7 @@ export function ostacoliCitta(dati, v) {
       const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, nx = dy / d * off, ny = -dx / d * off;
       const A = [a[0] + nx, a[1] + ny], B = [b[0] + nx, b[1] + ny];
       let bad = false;
-      for (let u = 0; u <= 1.0001 && !bad; u += Math.min(1, 1.5 / d)) bad = libero(A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u);
+      if (!lettera) for (let u = 0; u <= 1.0001 && !bad; u += Math.min(1, 1.5 / d)) bad = libero(A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u);
       if (bad) { scartati++; chiudi(); continue; }
       if (!cur.length) cur.push(A);
       cur.push(B);
@@ -392,7 +405,7 @@ export function ostacoliCitta(dati, v) {
   };
   for (const l of lv.recinzioni?.linee || []) {
     const [a, b, tipo] = CORPO_CITTA[l.tipo] || CORPO_CITTA.muretto;
-    if (l.punti?.length >= 2) aggiungi(l.punti, (b - a) / 2, (a + b) / 2, tipo, l.tipo);
+    if (l.punti?.length >= 2) aggiungi(l.punti, (b - a) / 2, (a + b) / 2, tipo, l.tipo, !!l.mod_ed);
   }
   for (const e of contesto?.edifici || []) {
     if (!(e.h > 0.3) || !e.anello || e.anello.length < 3) continue;

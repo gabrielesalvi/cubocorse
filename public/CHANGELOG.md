@@ -4,6 +4,24 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta in 
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## 1.2.0 — 9 dicembre 2026
+
+### Classifica mondiale
+- I tuoi giri migliori entrano nella classifica mondiale, senza account. Il codice di recupero nei Record ti ritrova su altri dispositivi.
+- Statistiche d'uso anonime. Dettagli nella nuova pagina Privacy (Impostazioni › Info).
+
+### Record
+- Schermata dei record dal trofeo: classifiche, settori, giro ideale e tutti i tuoi tentativi.
+- «Il tuo pilota»: km, vittorie, giri puliti e altre statistiche.
+
+### Piste
+- Roncacircuit: nuove varianti Marconi Ring e Treangol (A e B).
+- Versioni B: TecPro e gomme non incastrano più l'auto contro i muri.
+
+### Guida
+- Traiettoria dinamica: il rosso compare dove devi frenare alla tua velocità. Shift+L o Impostazioni › Guida.
+- iPad e iPhone: gas e freno non restano più premuti.
+
 ## 1.1.0 — 30 novembre 2026
 
 ### Menu e pausa

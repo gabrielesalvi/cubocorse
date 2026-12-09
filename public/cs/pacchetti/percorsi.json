@@ -8,6 +8,14 @@
   {
    "id": "roncadelle-nenni",
    "nome": "Variante Nenni (via Berlinguer e via Nenni)"
+  },
+  {
+   "id": "roncadelle-marconi-ring",
+   "nome": "Marconi Ring (8 curve, 2,37 km)"
+  },
+  {
+   "id": "roncadelle-treangol",
+   "nome": "Treangol (4 curve, 4,38 km)"
   }
  ]
 }

@@ -1,1 +1,1 @@
-cubo-corse 1.1.0 (fd2f241)
+cubo-corse 1.2.0 (f72086d)

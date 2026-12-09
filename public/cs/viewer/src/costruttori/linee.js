@@ -3,24 +3,26 @@
 import * as THREE from 'three';
 import { unisci, cercaInfo, mesh } from './geom.js';
 import { BARRIERE, RETE, col, materiale } from './stile.js';
+import { preparaAvanti } from './avanti.js';
 
 const H = (x, y, k = 0) => { const v = Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
 const quote = (P, terreno, alza) => P.map(p => (p.length > 2 ? p[2] : terreno.z(p[0], p[1]) + (alza ? alza(p[0], p[1]) : 0)));
 
 export function linee(lista, { terreno, nome, info = () => ({}), spessore = 0.25, alza = null, blocco = 0 }) {
-  const parti = [], pile = [];
+  const parti = [], pile = [], avanti = preparaAvanti(lista);   // 27-11: TecPro e gomme davanti al muro (avanti.js)
   for (const l of lista) {
     if (l.tipo === 'guardrail' || l.tipo === 'parapetto') { guardrail(l, parti, terreno, alza, nome, info); continue; }
-    if (l.tipo === 'pneumatici') { pile.push(l); continue; }
-    const st = BARRIERE[l.tipo] || BARRIERE.barriera, h = l.h || st.h, P = l.punti, sp = st.sp || spessore;
+    if (l.tipo === 'pneumatici') { pile.push({ l, AV: avanti(l) }); continue; }
+    const AV = avanti(l), st = BARRIERE[l.tipo] || BARRIERE.barriera, h = l.h || st.h, P = AV ? AV.punti : l.punti, sp = st.sp || spessore;
     if (!P || P.length < 2) continue;
     const pos = [], base = quote(P, terreno, alza);
     for (let i = 0; i < P.length - 1; i++) {
       const [x0, y0] = P[i], [x1, y1] = P[i + 1], z0 = base[i], z1 = base[i + 1];
       const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy) || 1, nx = -dy / d * sp / 2, ny = dx / d * sp / 2;
-      const ox = st.fuori ? -nx : 0, oy = st.fuori ? -ny : 0;            // 'fuori': tutto dal lato opposto alla pista
+      // 'fuori': tutto dal lato opposto alla pista; 27-11: meno av (TecPro avanti verso la pista, avanti.js)
+      const k0 = st.fuori ? -(1 - 2 * (AV ? AV.av[i] : 0) / sp) : 0, k1 = st.fuori ? -(1 - 2 * (AV ? AV.av[i + 1] : 0) / sp) : 0;
       // due facce laterali + sommità (un parallelepipedo aperto alle estremità: basso costo, si legge bene)
-      const A = [x0 + nx + ox, y0 + ny + oy], B = [x1 + nx + ox, y1 + ny + oy], C = [x1 - nx + ox, y1 - ny + oy], D = [x0 - nx + ox, y0 - ny + oy];
+      const A = [x0 + nx * (1 + k0), y0 + ny * (1 + k0)], B = [x1 + nx * (1 + k1), y1 + ny * (1 + k1)], C = [x1 - nx * (1 - k1), y1 - ny * (1 - k1)], D = [x0 - nx * (1 - k0), y0 - ny * (1 - k0)];
       const q = (p, q2, za, zb, zc, zd) => pos.push(p[0], p[1], za, q2[0], q2[1], zb, q2[0], q2[1], zc, p[0], p[1], za, q2[0], q2[1], zc, p[0], p[1], zd);
       q(A, B, z0, z1, z1 + h, z0 + h); q(C, D, z1, z0, z0 + h, z1 + h);
       pos.push(A[0], A[1], z0 + h, B[0], B[1], z1 + h, C[0], C[1], z1 + h, A[0], A[1], z0 + h, C[0], C[1], z1 + h, D[0], D[1], z0 + h);
@@ -62,15 +64,15 @@ export function gomme(lista, { terreno, alza = null, nome = 'Barriera', info = (
   _pile ||= { geo: [geoPila(true), geoPila(false)], mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) };
   const g = new THREE.Group(); g.name = nome;
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), su = new THREE.Vector3(0, 0, 1), pos = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
-  for (const l of lista) {
-    const P = l.punti; if (!P || P.length < 2) continue;
+  for (const it of lista) {
+    const l = it.l || it, AV = it.l ? it.AV : null, P = AV ? AV.punti : l.punti; if (!P || P.length < 2) continue;
     const base = quote(P, terreno, alza), file = [[], []];
     let s = 0, prossimo = [passo / 2, passo];                             // seconda fila sfalsata di mezza gomma
     for (let i = 0; i < P.length - 1; i++) {
       const [x0, y0] = P[i], [x1, y1] = P[i + 1], d = Math.hypot(x1 - x0, y1 - y0); if (d < 1e-3) continue;
       const fx = (y1 - y0) / d, fy = -(x1 - x0) / d;                     // fuori: a destra del verso (lontano dalla pista)
       for (let f = 0; f < 2; f++) while (prossimo[f] <= s + d) {
-        const t = (prossimo[f] - s) / d, off = 0.3 + f * 0.52, x = x0 + (x1 - x0) * t + fx * off, y = y0 + (y1 - y0) * t + fy * off;
+        const t = (prossimo[f] - s) / d, off = 0.3 - (AV ? AV.av[i] + (AV.av[i + 1] - AV.av[i]) * t : 0) + f * 0.52, x = x0 + (x1 - x0) * t + fx * off, y = y0 + (y1 - y0) * t + fy * off;   // 27-11: av da avanti.js
         file[f].push([x, y, base[i] + (base[i + 1] - base[i]) * t, prossimo[f]]); prossimo[f] += passo;
       }
       s += d;

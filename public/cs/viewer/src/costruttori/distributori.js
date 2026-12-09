@@ -34,14 +34,14 @@ export function distributori(circuito, contesto, terreno, versioni = null) {
     const vicino = (p) => { const c = cen(p.anello); return Math.hypot(c[0] - c0[0], c[1] - c0[1]) < Math.max(r.L, r.W) / 2 + 3; };
     const parti = (contesto.pensiline || []).filter((p) => p === pens || (p.uso !== 'tettoia' && vicino(p)));
     parti.forEach((p) => usate.add(p));
-    const P = new Pezzi(), terra = terreno.z(c0[0], c0[1]), zt = pens.base, spess = 0.9;
+    const P = new Pezzi(), terra = terreno.z(c0[0], c0[1]), zt = pens.base, spess = 0.9, kf = D.rapporto ?? 0.62;   // 21-11: rapporto fra le due bande (foto)
     // pensilina: fascia (due bande), tetto chiaro, pannelli luminosi sotto
     const Q = (s, t, z) => [r.c[0] + r.u[0] * s + r.v[0] * t, r.c[1] + r.u[1] * s + r.v[1] * t, z];
     const E = [[-r.L / 2, -r.W / 2], [r.L / 2, -r.W / 2], [r.L / 2, r.W / 2], [-r.L / 2, r.W / 2]];
     for (let i = 0; i < 4; i++) {
       const a = E[i], b = E[(i + 1) % 4];
-      P.quad(Q(a[0], a[1], zt), Q(b[0], b[1], zt), Q(b[0], b[1], zt + spess * 0.62), Q(a[0], a[1], zt + spess * 0.62), C(K.fascia));
-      P.quad(Q(a[0], a[1], zt + spess * 0.62), Q(b[0], b[1], zt + spess * 0.62), Q(b[0], b[1], zt + spess), Q(a[0], a[1], zt + spess), C(K.fascia2));
+      P.quad(Q(a[0], a[1], zt), Q(b[0], b[1], zt), Q(b[0], b[1], zt + spess * kf), Q(a[0], a[1], zt + spess * kf), C(K.fascia));
+      P.quad(Q(a[0], a[1], zt + spess * kf), Q(b[0], b[1], zt + spess * kf), Q(b[0], b[1], zt + spess), Q(a[0], a[1], zt + spess), C(K.fascia2));
     }
     P.quad(Q(-r.L / 2, -r.W / 2, zt + spess), Q(r.L / 2, -r.W / 2, zt + spess), Q(r.L / 2, r.W / 2, zt + spess), Q(-r.L / 2, r.W / 2, zt + spess), C('#d9dadb'));
     P.quad(Q(-r.L / 2, -r.W / 2, zt), Q(r.L / 2, -r.W / 2, zt), Q(r.L / 2, r.W / 2, zt), Q(-r.L / 2, r.W / 2, zt), C('#c9cbcc'));
@@ -98,8 +98,9 @@ export function distributori(circuito, contesto, terreno, versioni = null) {
       // nome sulla fascia, sui due lati lunghi
       for (const nome of ['nord', 'sud', 'est', 'ovest']) {
         const S = latoRett(r, nome); if (S.len < r.L - 0.1) continue;
-        const m = cartello(D.nome, { colore: '#ffffff', sfondo: K.fascia, larghezza: Math.min(S.len * 0.6, 6), altezza: spess * 0.5, font: 'bold 64px Arial, sans-serif' });
-        if (m) { const o = [S.m[0] + S.n[0] * 0.02, S.m[1] + S.n[1] * 0.02]; m.position.set(o[0], o[1], zt + spess * 0.32); m.up.set(0, 0, 1); m.lookAt(o[0] + S.n[0], o[1] + S.n[1], zt + spess * 0.32); g.add(m); }
+        const big = kf >= 0.5, hb = big ? spess * kf : spess * (1 - kf), zc = big ? zt + hb / 2 : zt + spess * kf + hb / 2;   // il nome sulla banda più alta
+        const m = cartello(D.nome, { colore: '#ffffff', sfondo: big ? K.fascia : K.fascia2, larghezza: Math.min(S.len * 0.6, 6), altezza: hb * 0.8, font: 'bold 64px Arial, sans-serif' });
+        if (m) { const o = [S.m[0] + S.n[0] * 0.02, S.m[1] + S.n[1] * 0.02]; m.position.set(o[0], o[1], zc); m.up.set(0, 0, 1); m.lookAt(o[0] + S.n[0], o[1] + S.n[1], zc); g.add(m); }
       }
       // negozio: vetrina e insegna sul lato verso la pensilina
       const neg = D.negozio && contesto.edifici.find((e) => e.id === D.negozio);

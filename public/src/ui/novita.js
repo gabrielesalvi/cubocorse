@@ -1,6 +1,6 @@
 // Pannello «Novità» (21-11-2026): le sezioni di CHANGELOG.md, scritte per chi gioca. Si apre da solo una volta dopo ogni
 // aggiornamento (localStorage `cubo-corse-novita` = ultima versione vista), e sempre dal pulsante in alto nel menu.
-import { VERSIONE } from '../versione.js';
+import { VERSIONE, PROVA } from '../versione.js';
 
 const VISTA = 'cubo-corse-novita';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -35,8 +35,9 @@ export async function mostraNovita(el) {
   let md = '';
   try { md = await (await fetch('CHANGELOG.md', { cache: 'no-cache' })).text(); } catch { el.innerHTML = '<p>Novità non disponibili.</p>'; return; }
   const S = sezioni(md), intro = S.find((s) => !s.titolo), ver = S.filter((s) => s.titolo);
-  const pre = VERSIONE.endsWith('-pre'), base = VERSIONE.replace(/-pre$/, '');
-  const titolo = (t) => (/^Non ancora pubblicato/.test(t) ? `${base} · in arrivo` : t);
+  const pre = VERSIONE.endsWith('-pre') || !!PROVA, base = VERSIONE.replace(/-pre$/, '');
+  // «## Non ancora pubblicato · 1.2.0» = numero della versione in arrivo (09-12; rilascio.py rimpiazza la riga intera)
+  const titolo = (t) => (/^Non ancora pubblicato/.test(t) ? `${t.match(/(\d+\.\d+\.\d+)\s*$/)?.[1] || base} · in arrivo` : t);
   // in una versione «-pre» la sezione in arrivo è quella attuale; altrimenti quella che comincia con il numero
   const att = ver.findIndex((s) => (pre ? /^Non ancora pubblicato/.test(s.titolo) : s.titolo.startsWith(base)));
   const lista = ver.filter((s, i) => i === att || (!/^Non ancora pubblicato/.test(s.titolo) && i > att));

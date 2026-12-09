@@ -6,7 +6,7 @@
 // - il nome della cache porta la versione del gioco (sw.js?v=…, la passa main.js da src/versione.js): a ogni nuova versione
 //   il service worker è un altro, si installa da solo e butta le copie vecchie, poi il gioco mostra le Novità.
 const VER = new URL(self.location).searchParams.get('v') || 'x';
-// la cartella fa parte del nome: due copie del gioco sullo stesso sito (/ e /mobile) non si cancellano le copie a vicenda
+// la cartella fa parte del nome: due copie del gioco sullo stesso sito (/ e /test, che fino al 04-12 era /mobile) non si cancellano le copie a vicenda
 const CARTELLA = new URL(self.registration ? self.registration.scope : self.location).pathname.replace(/[^a-z0-9]+/gi, '-');
 const PREFISSO = `cubo-corse${CARTELLA}`;
 const CACHE = `${PREFISSO}${VER}`;

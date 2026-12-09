@@ -13,6 +13,7 @@ import { alberi } from '../../../cs/viewer/src/costruttori/alberi.js';
 import { SUPERFICI, SEGNI, SAGRATO } from '../../../cs/viewer/src/costruttori/stile.js';
 import { landmarkDettagliati } from '../../../cs/viewer/src/costruttori/landmark.js';
 import { edificiCitta, campiSportivi, nucleoStorico } from '../../../cs/viewer/src/costruttori/citta.js';
+import { citta as oggettiCitta } from '../../../cs/viewer/src/costruttori/oggetti-citta.js';   // 04-12, da Circuit Studio (01-12)
 import { distributori } from '../../../cs/viewer/src/costruttori/distributori.js';
 import { paddock } from '../../../cs/viewer/src/costruttori/paddock.js';
 import { pubblico } from '../../../cs/viewer/src/costruttori/pubblico.js';
@@ -80,7 +81,8 @@ export async function costruisciMondo(dati, v, avanza = () => {}, { leggera = fa
       if (lv.sagrato?.poligoni?.length) add(pavimento(lv.sagrato, { terreno, colori: SAGRATO, nome: 'Sagrato' }));
     }],
     // rev. 10: semafori sopraelevati, solo da vedere (nessuna collisione: la fisica usa i bordi della pista e le barriere)
-    ['semafori', () => { if (lv.portali?.elementi?.length) add(portali(lv.portali.elementi, { terreno, alza, percorso: circuito.id }), true); }],
+    ['semafori', () => { if (lv.portali?.elementi?.length) add(portali(lv.portali.elementi, { terreno, alza, percorso: circuito.id }), true);
+      if (lv.citta?.elementi?.length) add(oggettiCitta(lv.citta.elementi, { terreno, alza }), true); }],   // 01-12 in CS, 04-12 qui: fermate, dossi, isole (solo da vedere)
     ['barriere', () => {
       add(linee(lv.barriere.linee, { terreno, nome: 'Barriere', alza, blocco: 40 }), true);   // rev. 17: gomme a pezzi di 40 m con LOD
       if (lv.reti) add(reti(lv.reti.linee, { terreno, alza }), false);

@@ -15,6 +15,8 @@ import { superficie } from './superfici.js';
 export const DEFAULT = {
   prato: { densita: 1.0, fondo: 'prato', recinto: 'muretto', h_recinto: 0.9 },
   gradinata: { profondita: 8, altezza: 4.5, inclinazione: 28, pedata: 0.8, densita: 2, rialzo: 1.0, verso: 1 },
+  // 30-11 (Gabriele: «rendi la fan zone modificabile nell'editor… aggiungere una fanzone, come variante della zona pubblico»)
+  fanzone: { densita: 0.11, gazebo: true, maxischermo: true, h_recinto: 1.1 },
 };
 // limiti e passi per l'editor: [min, max, passo, unità, nome]
 export const PARAMETRI = {
@@ -23,11 +25,14 @@ export const PARAMETRI = {
     profondita: [1, 60, 0.5, 'm', 'Profondità'], altezza: [0.5, 30, 0.1, 'm', 'Altezza massima'], inclinazione: [5, 40, 1, '°', 'Inclinazione'],
     densita: [0.5, 3, 0.1, 'posti/m', 'Densità'], pedata: [0.6, 1.5, 0.05, 'm', 'Pedata (profondità gradone)'], rialzo: [0, 3, 0.1, 'm', 'Primo gradone da terra'],
   },
+  fanzone: { densita: [0.02, 1.5, 0.01, 'persone/m²', 'Densità'], h_recinto: [0.6, 2, 0.1, 'm', 'Altezza transenne'] },
 };
+/** forme col poligono (prato e fan zone); la gradinata ha il fronte */
+export const poligonale = (f) => f === 'prato' || f === 'fanzone';
 const C = (h) => new THREE.Color(h);
 const SEDILI = ['#2f66c8', '#d22a1e', '#f2c200', '#1f8a5b', '#eeeeea', '#ff6a13'];
 const MAGLIE = ['#d22a1e', '#2f66c8', '#f2c200', '#ffffff', '#1f1f1f', '#1f8a5b', '#ff6a13', '#8a4fa0', '#46b4e6', '#c9c1b0'];
-const FONDI = { prato: '#6fae4f', piazzale: '#8b8f94' };
+const FONDI = { prato: '#6fae4f', piazzale: '#8b8f94', fanzone: '#7f848a' };
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const generatore = (seme) => { let a = seme || 12345; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; };
@@ -51,9 +56,13 @@ export function elementiIpotesi(livello) {
     out.push({ id: `ip-${Math.round(c[0])}_${Math.round(c[1])}`, forma: 'prato', ipotesi: true, punti: A.anello, buchi: A.buchi || [],
       densita: 1.2, fondo: A.tipo === 'prato' ? 'prato' : 'piazzale', recinto: 'muretto', h_recinto: 1.1 });
   }
+  for (const A of livello?.fan_zone || []) {                         // 30-11: anche la fan zone d'ipotesi è una zona come le altre
+    const c = centro(A.anello);
+    out.push({ id: `ip-${Math.round(c[0])}_${Math.round(c[1])}`, forma: 'fanzone', ipotesi: true, punti: A.anello, buchi: A.buchi || [], ...DEFAULT.fanzone });
+  }
   return out;
 }
-/** tutte le zone del livello: ipotesi non tolte + quelle dell'editor */
+/** tutte le zone del livello: ipotesi non tolte (fan zone comprese) + quelle dell'editor */
 export function elementiPubblico(livello) {
   const tolti = livello?.tolti || [];
   const via = (e) => { const c = centro(e.punti); return tolti.some((t) => Math.hypot(t[0] - c[0], t[1] - c[1]) < 4); };
@@ -100,7 +109,7 @@ export function capienza(el) {
   if (!el?.punti) return 0;
   if (el.forma === 'gradinata') return gradinata(el)?.posti || 0;
   if (el.punti.length < 3) return 0;
-  return Math.floor(areaPrato(el) * (el.densita ?? DEFAULT.prato.densita) + 1e-6);
+  return Math.floor(areaPrato(el) * (el.densita ?? (DEFAULT[el.forma] || DEFAULT.prato).densita) + 1e-6);
 }
 /** base della gradinata (fronte + retro) come anello, per i controlli */
 export function baseGradinata(el) {
@@ -313,15 +322,15 @@ export function elementoPubblico(el, terreno, { fattore = 1, blocco = 0, asse = 
   if (!el?.punti || el.punti.length < (el.forma === 'gradinata' ? 2 : 3)) return g;
   const rnd = generatore(hash(el.id)), P = new Pezzi(), cap = capienza(el), nVis = Math.round(cap * fattore);
   const info = () => {
-    const base = { livello: 'Pubblico', elemento: el.forma === 'gradinata' ? 'gradinata' : el.fondo === 'piazzale' ? 'piazzale (in piedi)' : 'prato (in piedi)',
+    const base = { livello: 'Pubblico', elemento: el.forma === 'gradinata' ? 'gradinata' : el.forma === 'fanzone' ? 'fan zone' : el.fondo === 'piazzale' ? 'piazzale (in piedi)' : 'prato (in piedi)',
       [el.forma === 'gradinata' ? 'posti' : 'persone']: cap.toLocaleString('it-IT'), origine: el.ipotesi ? 'ipotesi di Circuit Studio' : 'disegnata nell\'editor' };
     if (el.forma === 'gradinata') { const G = gradinata(el); Object.assign(base, { file: G.N, 'altezza in cima': G.hTop.toFixed(1) + ' m', inclinazione: el.inclinazione + '°' }); }
     else base.area = Math.round(areaPrato(el)) + ' m²';
     return base;
   };
-  const persone = el.forma === 'gradinata' ? pezziGradinata(el, terreno, P, nVis, rnd) : pezziPrato(el, terreno, P, nVis, rnd, blocco ? asse : null);
+  const persone = el.forma === 'gradinata' ? pezziGradinata(el, terreno, P, nVis, rnd) : el.forma === 'fanzone' ? pezziFanZone(el, terreno, P, nVis, rnd) : pezziPrato(el, terreno, P, nVis, rnd, blocco ? asse : null);
   if (el.forma !== 'gradinata') {
-    const s = superficie([{ anello: el.punti, buchi: el.buchi || [] }], { terreno, colore: FONDI[el.fondo] || FONDI.prato, scarto: 0.065, nome: 'Pubblico', passo: 4, lato: 4 });
+    const s = superficie([{ anello: el.punti, buchi: el.buchi || [] }], { terreno, colore: el.forma === 'fanzone' ? FONDI.fanzone : FONDI[el.fondo] || FONDI.prato, scarto: 0.065, nome: 'Pubblico', passo: 4, lato: 4 });
     s.userData.pick = info; s.userData.spalto = el.id; s.receiveShadow = true; g.add(s);
   }
   if (P.p.length) {
@@ -332,20 +341,20 @@ export function elementoPubblico(el, terreno, { fattore = 1, blocco = 0, asse = 
   return g;
 }
 
-function fanZone(A, terreno, blocco = 0) {
-  const g = new THREE.Group(); g.name = 'fan zone';
-  const P = new Pezzi(), rnd = generatore(hash('fan' + A.anello[0])), R = A.anello, persone = [];
-  const transenna = C('#d7dadd');
+/** fan zone (30-11: una zona come le altre, forma 'fanzone'): transenne lungo il bordo, gazebo bianchi in fila lungo il lato
+ *  lungo e un maxischermo su un lato corto (se accesi), persone in piedi (densita, una ogni 9 m² di base) */
+function pezziFanZone(el, terreno, P, nVis, rnd) {
+  const g = { ...DEFAULT.fanzone, ...el }, R = el.punti, persone = [], transenna = C('#d7dadd'), hR = g.h_recinto;
   for (let i = 0; i < R.length; i++) {
     const p = R[i], q = R[(i + 1) % R.length], zp = terreno.z(p[0], p[1]), zq = terreno.z(q[0], q[1]);
-    P.quad([p[0], p[1], zp], [q[0], q[1], zq], [q[0], q[1], zq + 1.1], [p[0], p[1], zp + 1.1], transenna);
+    P.quad([p[0], p[1], zp], [q[0], q[1], zq], [q[0], q[1], zq + hR], [p[0], p[1], zp + hR], transenna);
   }
-  const r = rettangolo(R), z = terreno.z(r.c[0], r.c[1]), a = Math.abs(area(R)), nP = Math.min(1500, Math.floor(a / 9));
-  for (let k = 0, prove = 0; k < nP && prove < nP * 4; prove++) {
+  const r = rettangolo(R), z = terreno.z(r.c[0], r.c[1]), nP = Math.min(nVis, capienza(el));
+  for (let k = 0, prove = 0; k < nP && prove < nP * 4 + 50; prove++) {
     const s = (rnd() - 0.5) * r.L, t = (rnd() - 0.5) * r.W, x = r.c[0] + r.u[0] * s + r.v[0] * t, y = r.c[1] + r.u[1] * s + r.v[1] * t;
-    if (!pip(x, y, R)) continue; persone.push([x, y, terreno.z(x, y) + 0.05, rnd() * 6.28]); k++;
+    if (!pip(x, y, R) || (el.buchi || []).some((h) => pip(x, y, h))) continue; persone.push([x, y, terreno.z(x, y) + 0.05, rnd() * 6.28]); k++;
   }
-  for (let s = -r.L / 2 + 4; s < r.L / 2 - 4; s += 6) {                // gazebo bianchi in fila lungo il lato lungo
+  if (g.gazebo) for (let s = -r.L / 2 + 4; s < r.L / 2 - 4; s += 6) {          // gazebo bianchi in fila lungo il lato lungo
     const c = [r.c[0] + r.u[0] * s + r.v[0] * (r.W / 2 - 3.5), r.c[1] + r.u[1] * s + r.v[1] * (r.W / 2 - 3.5)];
     if (!pip(c[0], c[1], R)) continue;
     for (const [a1, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = [c[0] + r.u[0] * a1 * 1.9 + r.v[0] * b * 1.9, c[1] + r.u[1] * a1 * 1.9 + r.v[1] * b * 1.9]; P.scatola(q[0], q[1], r.u, 0.08, 0.08, z, z + 2.3, C('#bfc4c8')); }
@@ -353,14 +362,13 @@ function fanZone(A, terreno, blocco = 0) {
     const top = Q(0, 0, 3.4), E = [Q(-2, -2, 2.3), Q(2, -2, 2.3), Q(2, 2, 2.3), Q(-2, 2, 2.3)];
     for (let i = 0; i < 4; i++) P.tri(E[i], E[(i + 1) % 4], top, C(i % 2 ? '#f4f4f2' : '#e3e6e8'));
   }
-  const m = [r.c[0] - r.u[0] * (r.L / 2 - 2), r.c[1] - r.u[1] * (r.L / 2 - 2)];   // maxischermo
-  for (const b of [-2.2, 2.2]) { const q = [m[0] + r.v[0] * b, m[1] + r.v[1] * b]; P.scatola(q[0], q[1], r.u, 0.3, 0.3, z, z + 3.0, C('#3a3d42')); }
-  P.scatola(m[0], m[1], r.v, 6.4, 0.35, z + 3.0, z + 6.6, C('#1a1c20'));
-  P.pannello(m[0], m[1], r.v, r.u, 0.19, 6.0, z + 3.2, z + 6.4, C('#3d7fd6'));
-  const info = () => ({ livello: 'Pubblico', elemento: 'fan zone', area: Math.round(a) + ' m²' });
-  const me = new THREE.Mesh(P.geometria(), materiali().pezzi); me.name = 'Pubblico'; me.castShadow = true; me.userData.pick = info; g.add(me);
-  if (persone.length) { const im = istanzePersone(persone, rnd, 'Pubblico (persone)', blocco); im.traverse((o) => { o.userData.pick = info; }); g.add(im); }
-  return g;
+  if (g.maxischermo && r.L > 10) {
+    const m = [r.c[0] - r.u[0] * (r.L / 2 - 2), r.c[1] - r.u[1] * (r.L / 2 - 2)];
+    for (const b of [-2.2, 2.2]) { const q = [m[0] + r.v[0] * b, m[1] + r.v[1] * b]; P.scatola(q[0], q[1], r.u, 0.3, 0.3, z, z + 3.0, C('#3a3d42')); }
+    P.scatola(m[0], m[1], r.v, 6.4, 0.35, z + 3.0, z + 6.6, C('#1a1c20'));
+    P.pannello(m[0], m[1], r.v, r.u, 0.19, 6.0, z + 3.2, z + 6.4, C('#3d7fd6'));
+  }
+  return persone;
 }
 
 /** rev. 15: punti da cui viene il tifo, per l'audio della guida: [x, y, persone] ogni ~15 m lungo il fronte delle
@@ -381,7 +389,6 @@ export function sorgentiTifo(livello) {
     }
     for (const q of P) out.push([+q[0].toFixed(1), +q[1].toFixed(1), cap / P.length]);
   }
-  for (const A of livello?.fan_zone || []) { const c = centro(A.anello); out.push([c[0], c[1], Math.min(1500, Math.floor(Math.abs(area(A.anello)) / 9))]); }
   return out;
 }
 
@@ -398,6 +405,5 @@ export function pubblico(livello, terreno, { maxPersone = 16000, blocco = 0, ass
   const fattori = { gradinata: budG / Math.max(1, tot.gradinata), prato: Math.min(1, budP / Math.max(1, tot.prato)) };
   g.userData.fattori = fattori; g.userData.persone = tot.gradinata + tot.prato;
   for (const e of els) g.add(elementoPubblico(e, terreno, { fattore: fattori[e.forma === 'gradinata' ? 'gradinata' : 'prato'], blocco, asse }));
-  for (const A of livello.fan_zone || []) g.add(fanZone(A, terreno, blocco));
   return g;
 }

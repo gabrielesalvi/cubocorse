@@ -7,7 +7,7 @@
 export const VERSIONE = '1.1.0';
 // 27-11: commit pubblicato (lo scrive strumenti/importa.py di cubocorse-sito; vuoto = copia locale): esce nella riga «Cali»,
 // così da ogni misura si capisce con quale versione è stata fatta (anche se l'app sul telefono era rimasta vecchia)
-export const COMMIT = '568e057';
+export const COMMIT = '62e82ce';
 // 09-12: nome della copia di prova («test»; lo scrive strumenti/importa.py, vuoto altrove). Nelle copie di prova il pannello
 // Novità mostra la sezione «Non ancora pubblicato» come versione in arrivo, come in una «-pre»
 export const PROVA = 'test';

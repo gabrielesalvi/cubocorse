@@ -283,7 +283,7 @@ export function categoria(cat) {
 }
 
 /**
- * 09-12 (Gabriele: nelle mappette non si capiva il senso di guida): punte di freccia lungo il tracciato, nel senso di marcia
+ * 09-12 (Gabriele: nelle mappette non si capiva il senso di guida): punte di freccia sul tracciato, nel senso di marcia
  * (i punti dell'outline sono nell'ordine in cui si guida). q = punti già in coordinate SVG, fr = frazioni del giro dove
  * metterle, L = lato della punta (unità SVG), stile = attributi della punta.
  */
@@ -311,14 +311,14 @@ export function reteSVG(piste, selId) {
   for (const p of piste) for (const [x, z] of p.outline) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); }
   const w = maxx - minx, h = maxz - minz, s = Math.max(w, h) / 100;
   const path = (pts) => pts.map(([x, z], i) => `${i ? 'L' : 'M'}${((x - minx) / s).toFixed(1)},${((z - minz) / s).toFixed(1)}`).join('') + 'Z';
-  const sel = piste.find((p) => p.id === selId) || piste[0], d = path(sel.outline), [x0, z0] = sel.outline[0];
+  const sel = piste.find((p) => p.id === selId) || piste[0], d = path(sel.outline);
   const q = sel.outline.map(([x, z]) => [(x - minx) / s, (z - minz) / s]);
   const grigi = piste.map((p) => `<path d="${path(p.outline)}" fill="none" stroke="#3b414d" stroke-width="${piste.length > 1 ? 1.5 : 3.6}" stroke-linejoin="round"/>`).join('');
   return `<svg viewBox="-4 -4 ${(w / s + 8).toFixed(1)} ${(h / s + 8).toFixed(1)}" preserveAspectRatio="xMidYMid meet">${grigi}`
     + `<path d="${d}" fill="none" stroke="#ff3b2f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" class="psel"/>`
     + `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".5" stroke-linejoin="round"/>`
-    + frecceSVG(q, [0.08, 0.33, 0.58, 0.83], 4.8, 'fill="#fff" stroke="#ff3b2f" stroke-width=".8" stroke-linejoin="round"')
-    + `<circle cx="${((x0 - minx) / s).toFixed(1)}" cy="${((z0 - minz) / s).toFixed(1)}" r="2.1" fill="#fff"/><circle cx="${((x0 - minx) / s).toFixed(1)}" cy="${((z0 - minz) / s).toFixed(1)}" r="1.1" fill="#111"/></svg>`;
+    // 09-12: sul traguardo una freccia sola nel senso di guida, al posto del pallino (Gabriele: una, sul traguardo, solo qui)
+    + frecceSVG(q, [0], 5.6, 'fill="#fff" stroke="#111" stroke-width=".9" stroke-linejoin="round"') + '</svg>';
 }
 
 export function outlineSVG(pts) {
@@ -328,9 +328,7 @@ export function outlineSVG(pts) {
   const w = maxx - minx, h = maxz - minz, s = Math.max(w, h);
   const q = pts.map(([x, z]) => [((x - minx) / s) * 100 + (100 - (w / s) * 100) / 2, ((z - minz) / s) * 100 + (100 - (h / s) * 100) / 2]);
   const d = q.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('') + 'Z';
-  // 09-12: una punta di freccia poco dopo il via, per il senso di guida
-  return `<svg viewBox="-6 -6 112 112" preserveAspectRatio="xMidYMid meet"><path d="${d}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="9" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`
-    + `${frecceSVG(q, [0.15], 30, 'fill="#ff3b2f" stroke="#fff" stroke-width="4" stroke-linejoin="round"')}</svg>`;
+  return `<svg viewBox="-6 -6 112 112" preserveAspectRatio="xMidYMid meet"><path d="${d}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="9" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>`;
 }
 
 // ------------------------------------------------------------------ HUD

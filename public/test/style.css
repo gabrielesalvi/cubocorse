@@ -729,3 +729,29 @@ body.in-pausa .no-gara, body.in-pausa:not(.pacchetto) .riga-qual { display: none
 #impostazioni .privacy { color: var(--mut); font-size: 13px; line-height: 1.45; margin: 10px 0; }
 #impostazioni .privacy a { color: var(--acc2); white-space: nowrap; }
 @media (max-height: 500px) { .pil-tile b { font-size: 24px; } .pil-kpi { margin: 8px 0; } }
+
+/* 11-12: comunicazioni — pallini dei record battuti (trofeo, campanella, circuiti, varianti, modalità) e pannello */
+button.conbadge { position: relative; }
+.conbadge .badge { position: absolute; top: 3px; right: 3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--acc); color: #fff;
+  font: 700 normal 11px/18px var(--sans); text-align: center; box-shadow: 0 0 0 2px #07090c; pointer-events: none; }
+#btrofeo .badge:not(.hidden) { animation: pulsa-badge 1.6s ease-out 3; }
+#btrofeo.nuovo-record svg { color: var(--acc2); animation: trofeo-luce 1.2s ease-in-out 4; }
+@keyframes pulsa-badge { 0% { box-shadow: 0 0 0 2px #07090c, 0 0 0 0 rgba(255,59,47,.8); } 100% { box-shadow: 0 0 0 2px #07090c, 0 0 0 12px rgba(255,59,47,0); } }
+@keyframes trofeo-luce { 50% { filter: drop-shadow(0 0 6px rgba(255,210,63,.9)); transform: scale(1.12); } }
+.ctab.nuovo, .vr.nuovo, .rp-modi button.nuovo, .seg button.nuovo { position: relative; }
+.ctab.nuovo::after, .vr.nuovo::after, .rp-modi button.nuovo::after, .seg button.nuovo::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px;
+  border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px #12151c; animation: pulsa-badge 1.6s ease-out infinite; }
+.rp-novita { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: rgba(255,59,47,.14); border: 1px solid rgba(255,59,47,.45); font-size: 13.5px; line-height: 1.35; }
+.rp-novita b { display: block; font: 800 italic 17px var(--cond); color: var(--acc2); }
+.comlista { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+.comlista .com { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 12px; width: 100%; }
+.comlista .com svg { width: 24px; height: 24px; color: var(--acc2); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.comlista .com b { display: block; font: 800 italic 18px/1.15 var(--cond); }
+.comlista .com span { display: block; color: #c9ced5; font-size: 13px; line-height: 1.35; }
+.comlista .com small { color: var(--mut); font-size: 11.5px; white-space: nowrap; align-self: start; }
+.comlista .com.nonletto { border-color: rgba(255,59,47,.6); background: rgba(255,59,47,.1); }
+.comlista .com.mio b { color: var(--acc2); }
+.comlista .vuoto { color: var(--mut); font-size: 14px; padding: 18px 2px; line-height: 1.45; }
+.comlista .com em { display: block; margin-top: 4px; font: 700 italic 14px var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--acc); font-style: italic; }
+.rp-novita .rp-novsfida { display: table; margin-top: 8px; height: 34px; padding: 0 14px; border-radius: 9px; background: var(--acc); border-color: var(--acc); color: #fff;
+  font: 800 italic 15px var(--cond); letter-spacing: .06em; text-transform: uppercase; }

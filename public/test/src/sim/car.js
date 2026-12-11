@@ -475,10 +475,18 @@ export class Car {
         const lx = dx * cy + dz * sy, lz = -dx * sy + dz * cy;
         const ex = hl + sp.r - Math.abs(lx), ez = hw + sp.r - Math.abs(lz);
         if (ex <= 0 || ez <= 0) continue;
-        n++;
-        // l'auto si sposta lungo la faccia meno penetrata, lontano dallo spigolo
+        // 27-11 in Circuit Studio, qui 09-12 (correzione A, Gabriele: «sì metti la correzione A»): lo spigolo è un cerchio
+        // di raggio r e va confrontato col rettangolo dell'auto con la distanza vera. Prima il rettangolo era allargato di r
+        // anche negli angoli (un quadrato): con TecPro e gomme (r 0,5-0,55 m) l'auto toccava la testa fino a 21 cm prima
+        // e si fermava di muso, anche contro capi di siepi 30 cm dietro un muro.
+        const qx = Math.abs(lx) - hl, qz = Math.abs(lz) - hw;
         let nx, nz, dep;
-        if (ez < ex) { const g = -Math.sign(lz || 1); nx = -sy * g; nz = cy * g; dep = ez; } else { const g = -Math.sign(lx || 1); nx = cy * g; nz = sy * g; dep = ex; }
+        if (qx > 0 && qz > 0) {                                  // vicino a un angolo dell'auto: distanza vera
+          const dd = Math.hypot(qx, qz); if (dd >= sp.r) continue;
+          const gx = -Math.sign(lx || 1) * qx / dd, gz = -Math.sign(lz || 1) * qz / dd;   // dallo spigolo verso l'auto (coordinate auto)
+          nx = gx * cy - gz * sy; nz = gx * sy + gz * cy; dep = sp.r - dd;
+        } else if (ez < ex) { const g = -Math.sign(lz || 1); nx = -sy * g; nz = cy * g; dep = ez; } else { const g = -Math.sign(lx || 1); nx = cy * g; nz = sy * g; dep = ex; }   // altrimenti: lungo la faccia meno penetrata
+        n++;
         const vn = this._urto(sp.x, sp.z, nx, nz, dep, sp.type);
         if (vn > 0) { sJ += this._jn; sLx += this._jn * lx; sLz += this._jn * lz; }
         if (vn > 0 && (!forte || vn > forte.speed)) forte = { speed: vn, x: sp.x, z: sp.z, nx: -nx, nz: -nz };

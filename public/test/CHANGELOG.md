@@ -4,6 +4,14 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta in 
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## Non ancora pubblicato
+
+### Piste
+- Roncacircuit: tutte le modifiche di Circuit Studio dal 21 novembre (corsie box, vie di fuga, arredi, manifesti).
+- Barriere, muri e siepi chiusi, senza fessure.
+- Di notte le torri faro illuminano la pista come proiettori veri.
+- Urti più giusti contro le teste di TecPro e gomme.
+
 ## 1.2.0 — 9 dicembre 2026
 
 ### Classifica mondiale

@@ -324,17 +324,18 @@ export async function buildScenery(track, world, q, progress = () => {}) {
   };
 
   // ---------------------------------------------------------- tribune + pubblico
-  const addStand = (x, z, yaw, len, rows, batch) => {
+  const addStand = (x, z, yaw, len, rows, batch, y0 = null) => {
     const st = P.tribuna(rnd, { lunghezza: len, file: rows });
+    const Hs = (x, z) => (y0 ?? H(x, z));   // 11-12: quota fissa per le tribune sul mare (H lì è il fondale, -7 m)
     // se ingombra la pista (curva, via di fuga larga, altro tratto vicino) la allontano a passi di 3 m
     const ax = Math.sin(yaw), az = Math.cos(yaw); // dal fronte verso il retro, cioè via dalla pista
     let ok = false;
     for (let k = 0; k < 14; k++) {
-      if (!CLEAR || !CLEAR.blocksGeo(geoOf(st), M4(x, H(x, z), z, yaw))) { ok = true; break; }
+      if (!CLEAR || !CLEAR.blocksGeo(geoOf(st), M4(x, Hs(x, z), z, yaw))) { ok = true; break; }
       x += ax * 3; z += az * 3;
     }
-    if (!ok) { CLEAR.rejected++; return; }
-    const y = H(x, z);
+    if (!ok) { CLEAR.rejected++; return null; }
+    const y = Hs(x, z);
     batch.add(geoOf(st), M4(x, y, z, yaw), false);
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     let k = 0;
@@ -345,15 +346,17 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     }
     stands.push({ x, z, len });
     occupy(x, z, len / 2 + 6);
+    return { x, y, z, yaw, prof: (rows * 2 + 4) * 0.5 };
   };
   /** tribuna lungo la pista a distanza s, lato side, fronte verso la pista */
-  const standAlong = (s, side, len, rows, batch, extra = 6) => {
+  const standAlong = (s, side, len, rows, batch, extra = 6, quotaPista = false) => {
     const i = Math.floor(track.wrapS(s) / track.step) % track.n;
     const E = side > 0 ? track.R : track.L;
     const d = side * (E.barD[i] + extra + rows * 0.45);
     const p = track.pointAt(s, d);
     const c = track.pointAt(s, 0);
-    addStand(p.x, p.z, faceYaw(p.x, p.z, c.x, c.z), len, rows, batch);
+    const r = addStand(p.x, p.z, faceYaw(p.x, p.z, c.x, c.z), len, rows, batch, quotaPista ? c.y - 0.3 : null);
+    return r && { ...r, barD: E.barD[i], d: Math.abs(d), len };
   };
 
   // ---------------------------------------------------------- semaforo del via
@@ -511,6 +514,33 @@ export async function buildScenery(track, world, q, progress = () => {}) {
 
   // ======================================================================= PORTO
   async function sceneryPorto() {
+    // 11-12 (Gabriele: «sistemale tutte e tre»): tribune prima dei palazzi, così i palazzi non le attraversano (Chicane del
+    // Porto). San Rocco: all'esterno del tornante, dietro la via di fuga (all'interno non c'era posto e veniva scartata).
+    standAlong(track.curve[1]?.s ?? 1280, 1, 40, 8, batch, 8);
+    standAlong(track.curve[4]?.s ?? 2140, 1, 40, 8, batch, 4);
+    // tribune del lungomare: sul mare il terreno è il fondale (-7 m) → alla quota della strada, su una banchina di cemento
+    // con piloni che scendono in acqua, attaccata alla barriera
+    const banchine = [], piloni = [];
+    for (const [ds, len, rows] of [[-120, 70, 12], [140, 60, 10], [330, 50, 10]]) {
+      const r = standAlong(track.startS + ds, 1, len, rows, batch, 3, true);
+      if (!r) continue;
+      const fronte = r.d - r.barD - 0.4, retro = r.prof / 2 + 1.5;   // dal centro della tribuna: verso la pista e verso il mare
+      const zc = (retro - fronte) / 2, prof = retro + fronte, lungo = len + 6;
+      const T = M4(r.x, r.y, r.z, r.yaw);
+      banchine.push(new THREE.Matrix4().multiplyMatrices(T, new THREE.Matrix4().compose(new THREE.Vector3(0, -0.6, zc), new THREE.Quaternion(), new THREE.Vector3(lungo, 1.2, prof))));
+      const hp = r.y + 7.5;   // dal fondale alla banchina
+      for (let u = -lungo / 2 + 2; u <= lungo / 2 - 2 + 0.01; u += (lungo - 4) / Math.round((lungo - 4) / 7))
+        for (const w of [retro - 1, zc])
+          piloni.push(new THREE.Matrix4().multiplyMatrices(T, new THREE.Matrix4().compose(new THREE.Vector3(u, -1.2 - hp / 2 + 0.01, w), new THREE.Quaternion(), new THREE.Vector3(1, hp, 1))));
+    }
+    const cemento = new THREE.MeshStandardMaterial({ color: 0x9a958c, roughness: 0.95 });
+    for (const [lista, ombra] of [[banchine, true], [piloni, false]]) {
+      if (!lista.length) continue;
+      const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cemento, lista.length);
+      lista.forEach((m, k) => im.setMatrixAt(k, m));
+      im.castShadow = ombra; im.receiveShadow = true;
+      group.add(im);
+    }
     // palazzi su entrambi i lati, fronte verso la pista
     let placed = 0;
     for (let s = 0; s < track.length; s += 9) {
@@ -595,13 +625,8 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     for (let x = -480; x < 330; x += 22) {
       await cediSeServe();
       const p = { x: x + rnd() * 6, z: 9 + rnd() * 2 };
-      if (world.isFree(p.x, p.z, 0.5)) addTree('palma', p.x, p.z);
+      if (world.isFree(p.x, p.z, 0.5) && !isOcc(p.x, p.z, 0)) addTree('palma', p.x, p.z);   // non dentro le tribune
     }
-    standAlong(track.startS - 120, 1, 70, 12, batch, 3);
-    standAlong(track.startS + 140, 1, 60, 10, batch, 3);
-    standAlong(track.startS + 330, 1, 50, 10, batch, 3);
-    standAlong(track.curve[1]?.s ?? 1280, -1, 40, 8, batch, 4);
-    standAlong(track.curve[4]?.s ?? 2140, 1, 40, 8, batch, 4);
     for (let k = 0; k < 34; k++) {
       await cediSeServe();
       const len = 10 + rnd() * 18;

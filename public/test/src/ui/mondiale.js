@@ -170,6 +170,13 @@ export async function recordMondiali(forza = false) {
   _record = (await chiama('GET', '/record')).record; _recordT = Date.now();
   return _record;
 }
+/** 11-12: le tue posizioni su tutte le piste { posizioni: [{ pista, modalita, tempo, pos, totale, ultimoSopra }] }; null se
+ *  non sei ancora un giocatore */
+export async function posizioni() {
+  if (!server() || !idGiocatore()) return null;
+  return (await chiama('GET', '/posizioni')).posizioni;
+}
+
 /** record già scaricati (senza aspettare), o null */
 export const recordInCache = () => _record;
 

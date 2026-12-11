@@ -6,6 +6,7 @@ import { board, iconaModalita } from './record.js';
 import { versionePista, chiaveRecord } from './versioni.js';
 import { CARS } from '../sim/car.js';
 import { LIVREE } from '../sim/race.js';
+import { novitaTraccia } from './comunicazioni.js';   // 11-12: record battuti
 
 const $ = (id) => document.getElementById(id);
 export const fmt = (t) => {
@@ -88,6 +89,20 @@ export function aggiornaRecordVarianti() {
   });
 }
 
+/** 11-12: pallino sui circuiti e sulle varianti del pannello Pista dove un record del mondo è stato battuto e non è ancora
+ *  stato guardato nella schermata dei record */
+let _circuiti = [];
+export function aggiornaNovitaPista() {
+  document.querySelectorAll('#circuiti .ctab').forEach((b) => {
+    const c = _circuiti.find((x) => x.id === b.dataset.c), n = !!c?.piste.some((p) => novitaTraccia(p));
+    b.classList.toggle('nuovo', n); b.title = n ? 'Qui è stato battuto un record del mondo' : '';
+  });
+  document.querySelectorAll('#varianti .vr').forEach((b) => {
+    const p = _circuiti.flatMap((x) => x.piste).find((x) => x.id === b.dataset.id), n = !!p && novitaTraccia(p);
+    b.classList.toggle('nuovo', n);
+  });
+}
+
 /** piste raggruppate per circuito (le varianti di Circuit Studio con la stessa chiave = un circuito): [{ id, nome, piste }] */
 export function raggruppaCircuiti(tracks) {
   const circuiti = [];
@@ -109,6 +124,7 @@ export function buildMenu(settings, tracks, cb, mondi) {
   // sono varianti di un circuito solo (Roncacircuit). Scegliere una pista non la carica: main.js la prepara dietro il menu.
   const km = (m) => `${(m / 1000).toFixed(2).replace('.', ',')} km`;
   const circuiti = raggruppaCircuiti(tracks);
+  _circuiti = circuiti;
   const circuitoDi = (t) => circuiti.find((c) => c.piste.includes(t));
   if (!settings.varianteCirc) settings.varianteCirc = {};
   const scegli = (id) => {
@@ -135,6 +151,7 @@ export function buildMenu(settings, tracks, cb, mondi) {
     $('varianti').innerHTML = c.piste.map((p) => `<button class="vr${p === t ? ' sel' : ''}" data-id="${p.id}"${p.mondo === 'pacchetto' ? ` data-vers="${p.versioni.map((x) => x.k).join(',')}"` : ''}><span><b>${unica ? 'Tracciato unico' : p.variante}</b><small>${unica ? `${c.nome} non ha varianti` : `${p.curve} curve`}</small></span><i>${km(p.lunghezza)}</i><em class="vrec" data-pid="${p.id}"></em></button>`).join('');
     $('varianti').querySelectorAll('.vr').forEach((b) => b.onclick = () => scegli(b.dataset.id));
     aggiornaRecordVarianti();
+    aggiornaNovitaPista();
     if (pac) seg('versione', t.versioni.map((v) => [v.k, `${v.k} · ${v.nome}`, v.descrizione]), 'versione');
     else $('versione').innerHTML = '<button disabled class="unica">Versione unica</button>';
     $('tpistaic').innerHTML = outlineSVG(t.outline);

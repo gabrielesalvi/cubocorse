@@ -12,6 +12,7 @@ import { fmt, raggruppaCircuiti, outlineSVG } from './ui.js';
 import { storiaPista, chiaveRecord } from './versioni.js';
 import { elencoGhost } from '../gfx/ghost.js';
 import * as PIL from './pilota.js';
+import * as COM from './comunicazioni.js';   // 11-12: record battuti
 import { preferito, serie } from '../sim/statistiche.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,11 +34,15 @@ export class PaginaRecord {
   get aperta() { return this.el.classList.contains('show'); }
 
   /** apre sulla pista (id del gioco con la variante A/B, es. «roncadelle-nenni-B» o «monza») e la modalità */
-  apri(pistaId, modalita) {
+  apri(pistaId, modalita, v = null) {
     const a = this.app, t = a.pista();
+    // 11-12: dal trofeo con un record battuto da vedere, si apre lì (il più recente)
+    const nv = !pistaId && COM.daVedere().find((x) => this.scomponi(COM.pistaDaChiave(x.pk)));
+    if (nv) { pistaId = COM.pistaDaChiave(nv.pk); modalita = nv.modalita; v = COM.versioneDaChiave(nv.pk); }
     this.sel = this.scomponi(pistaId || a.pistaId()) || { tId: t.id, ver: a.versione(t) };
     this.modalita = modalita === 'gara' || modalita === 'tempo' ? modalita : a.settings.modo === 'tempo' ? 'tempo' : 'gara';
     this.v = null;
+    if (v && v !== this.versioneAttuale() && this.storia().some((e) => e.v === v)) this.v = v;
     this.vista = 'record';
     this.el.classList.add('show');
     this.scriviIndirizzo();
@@ -82,17 +87,23 @@ export class PaginaRecord {
     const t = this.traccia(), circuiti = raggruppaCircuiti(this.app.piste), c = circuiti.find((x) => x.piste.includes(t));
     const storia = this.storia(), att = this.versioneAttuale(), v = this.v ?? att, server = !!MON.server();
     const data = (d) => (d ? ` · dal ${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}` : '');
+    // 11-12: il record battuto su questa pista e modalità si mostra una volta in testa alla classifica, poi è «visto»
+    const nov = COM.daVedere().find((x) => x.pk === this.pk() && x.modalita === this.modalita);
+    COM.segnaVisto(this.pk(), this.modalita);
+    const verSel = this.sel.ver || t.versioni?.at(-1).k, nuovo = (b) => (b ? ' nuovo' : '');
+    const novTxt = nov ? COM.testo(nov, this.app.nomiPiste?.[this.pistaId()] || t.nome, fmt) : null;
     this.el.innerHTML = `<div class="rp">
       <div class="rp-testa"><button class="rp-indietro" aria-label="Indietro">‹</button><h2>Record</h2><button class="rp-apilota">Il tuo pilota</button>
-        <div class="rp-modi" role="tablist">${['gara', 'tempo'].map((m) => `<button data-m="${m}" class="${m === this.modalita ? 'on' : ''}">${iconaModalita(m)}${MODI[m]}</button>`).join('')}</div></div>
-      <div class="rp-circ ctabs">${circuiti.map((x) => `<button class="ctab${x === c ? ' sel' : ''}" data-c="${esc(x.id)}">${outlineSVG((x.piste.find((p) => p.id === this.sel.tId) || x.piste[0]).outline)}<b>${esc(x.nome)}</b></button>`).join('')}</div>
+        <div class="rp-modi" role="tablist">${['gara', 'tempo'].map((m) => `<button data-m="${m}" class="${m === this.modalita ? 'on' : ''}${nuovo(COM.novitaTraccia(t, { ver: verSel, modalita: m }))}">${iconaModalita(m)}${MODI[m]}</button>`).join('')}</div></div>
+      <div class="rp-circ ctabs">${circuiti.map((x) => `<button class="ctab${x === c ? ' sel' : ''}${nuovo(x.piste.some((p) => COM.novitaTraccia(p)))}" data-c="${esc(x.id)}">${outlineSVG((x.piste.find((p) => p.id === this.sel.tId) || x.piste[0]).outline)}<b>${esc(x.nome)}</b></button>`).join('')}</div>
       <div class="rp-scelte">
-        ${c.piste.length > 1 ? `<div class="seg rp-var">${c.piste.map((p) => `<button data-t="${esc(p.id)}" class="${p === t ? 'sel' : ''}">${esc(p.variante || p.nome)}</button>`).join('')}</div>` : ''}
-        ${t.mondo === 'pacchetto' && t.versioni.length > 1 ? `<div class="seg rp-ver">${t.versioni.map((x) => `<button data-v="${x.k}" class="${x.k === (this.sel.ver || t.versioni.at(-1).k) ? 'sel' : ''}" title="${esc(x.descrizione || '')}">Versione ${x.k}</button>`).join('')}</div>` : ''}
+        ${c.piste.length > 1 ? `<div class="seg rp-var">${c.piste.map((p) => `<button data-t="${esc(p.id)}" class="${p === t ? 'sel' : ''}${nuovo(COM.novitaTraccia(p))}">${esc(p.variante || p.nome)}</button>`).join('')}</div>` : ''}
+        ${t.mondo === 'pacchetto' && t.versioni.length > 1 ? `<div class="seg rp-ver">${t.versioni.map((x) => `<button data-v="${x.k}" class="${x.k === (this.sel.ver || t.versioni.at(-1).k) ? 'sel' : ''}${nuovo(COM.novitaTraccia(t, { ver: x.k }))}" title="${esc(x.descrizione || '')}">Versione ${x.k}</button>`).join('')}</div>` : ''}
         ${storia.length > 1 ? `<select class="rp-vp" title="Versione della pista: quando cambia in un modo che sposta i tempi, la classifica riparte">${[...storia].reverse().map((e) => `<option value="${e.v}" ${e.v === v ? 'selected' : ''}>v${e.v}${e.v === att ? ' (attuale)' : data(e.dal)}</option>`).join('')}</select>` : `<span class="rp-vp1" title="Versione della pista: quando cambia in un modo che sposta i tempi, la classifica riparte">pista v${att}</span>`}
       </div>
       <div class="rp-corpo">
         <section class="rp-class"><h3>Classifica</h3>
+          ${novTxt ? `<div class="rp-novita"><b>${esc(novTxt.titolo)}</b>${esc(novTxt.testo)}<button class="rp-novsfida">${esc(novTxt.invito)} ›</button></div>` : ''}
           ${server ? `<div class="rec-fonte"><button data-f="mondo" class="${this.fonte === 'mondo' ? 'on' : ''}">Mondiale</button><button data-f="locale" class="${this.fonte === 'locale' ? 'on' : ''}">Su questo dispositivo</button></div>` : ''}
           <div class="rp-tab">${!server || this.fonte === 'locale' ? REC.htmlBoard(REC.board(this.pk(), this.modalita), -1, 10) : '<p class="rec-vuoto">Caricamento…</p>'}</div></section>
         <section class="rp-pers"><h3>Il tuo personale</h3><div class="rp-perscorpo"><p class="rec-vuoto">Caricamento…</p></div></section>
@@ -107,6 +118,8 @@ export class PaginaRecord {
     qa('.rp-var button').forEach((b) => { b.onclick = () => { const p = this.app.piste.find((y) => y.id === b.dataset.t); this.sel = { tId: p.id, ver: p.versioni?.some((z) => z.k === this.sel.ver) ? this.sel.ver : p.versioni?.at(-1).k || '' }; this.v = null; this.scriviIndirizzo(); this.render(); }; });
     qa('.rp-ver button').forEach((b) => { b.onclick = () => { this.sel.ver = b.dataset.v; this.v = null; this.scriviIndirizzo(); this.render(); }; });
     const vp = q('.rp-vp'); if (vp) { vp.onchange = () => { this.v = +vp.value; this.render(); }; vp.onkeydown = (e) => e.stopPropagation(); }
+    // 11-12: dall'avviso, sfida subito chi ti ha superato (il ghost di chi ti sta sopra, o del campione se eri il re)
+    const ns = q('.rp-novsfida'); if (ns && nov) ns.onclick = () => this.sfida({ tipo: nov.tipo === 'record' ? 'campione' : 'sopra' });
     qa('.rec-fonte button').forEach((b) => { b.onclick = () => { this.fonte = b.dataset.f; this.render(); }; });
     this.carica(++this.tok);
   }

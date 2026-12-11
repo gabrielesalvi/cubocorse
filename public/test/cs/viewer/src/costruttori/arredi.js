@@ -45,43 +45,213 @@ export function texturePannello(k, w, h, testo = '') {
   const G = GRAFICHE[k] || GRAFICHE[0], asp = Math.max(0.3, Math.min(4, w / h)), chiave = `${k}|${asp.toFixed(2)}|${G.righe ? '' : testo}`;
   if (TEX.has(chiave)) return TEX.get(chiave);
   const W = asp >= 1 ? 1024 : Math.round(1024 * asp), H = asp >= 1 ? Math.round(1024 / asp) : 1024;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
-  c.fillStyle = G.fondo; c.fillRect(0, 0, W, H);
-  const righe = G.righe || (testo || 'Il tuo testo').toUpperCase().split(/\s*\|\s*|\n/).slice(0, 3);
-  const vert = H > W, m = Math.min(W, H);
-  // segno grafico: a sinistra (orizzontale) o in alto (verticale)
-  const sx = vert ? W / 2 : H * 0.55, sy = vert ? H * 0.27 : H / 2, sr = m * (vert ? 0.3 : 0.32);
-  c.save(); c.translate(sx, sy); disegnaSegno(c, G, sr, W, H, vert); c.restore();
-  // testo
-  c.fillStyle = G.testo; c.textAlign = 'center'; c.textBaseline = 'middle';
-  const x0 = G.segno ? (vert ? 0 : H * 1.05) : 0, ww = W - x0, cy = vert && G.segno ? H * 0.68 : H / 2, hh = vert && G.segno ? H * 0.5 : H;
-  let fs = Math.min(hh / (righe.length * 1.25), 400);
-  c.font = `900 ${fs}px "Arial Black", Arial, sans-serif`;
-  const larga = Math.max(...righe.map((r) => c.measureText(r).width));
-  if (larga > ww * 0.86) { fs *= (ww * 0.86) / larga; c.font = `900 ${fs}px "Arial Black", Arial, sans-serif`; }
-  righe.forEach((r, i) => c.fillText(r, x0 + ww / 2, cy + (i - (righe.length - 1) / 2) * fs * 1.12));
-  // cornice sottile
-  c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = m * 0.015; c.strokeRect(c.lineWidth / 2, c.lineWidth / 2, W - c.lineWidth, H - c.lineWidth);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  disegnaGrafica(cv.getContext('2d'), k, W, H, testo);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   TEX.set(chiave, t); return t;
 }
-function disegnaSegno(c, G, r, W, H, vert) {
-  c.fillStyle = G.testo; c.strokeStyle = G.testo;
-  switch (G.segno) {
-    case 'scacchi': { const n = 6, l = (2 * r) / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { c.fillStyle = (i + j) % 2 ? G.testo : '#111'; c.fillRect(-r + i * l, -r + j * l, l, l); } break; }
-    case 'gomma': c.fillStyle = '#111'; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill(); c.fillStyle = '#9a9a9a'; c.beginPath(); c.arc(0, 0, r * 0.55, 0, 7); c.fill(); c.fillStyle = '#111';
-      for (let k = 0; k < 5; k++) { c.save(); c.rotate(k * 1.2566); c.fillRect(-r * 0.06, -r * 0.5, r * 0.12, r * 0.45); c.restore(); } break;
-    case 'tazza': c.lineWidth = r * 0.12; c.beginPath(); c.moveTo(-r * 0.6, -r * 0.2); c.lineTo(-r * 0.45, r * 0.6); c.lineTo(r * 0.45, r * 0.6); c.lineTo(r * 0.6, -r * 0.2); c.closePath(); c.fill();
-      c.beginPath(); c.arc(r * 0.68, r * 0.15, r * 0.22, -1.4, 1.4); c.stroke();
-      for (const dx of [-0.25, 0.05, 0.35]) { c.beginPath(); c.moveTo(r * dx, -r * 0.35); c.bezierCurveTo(r * (dx + 0.15), -r * 0.55, r * (dx - 0.15), -r * 0.7, r * dx, -r * 0.9); c.stroke(); } break;
-    case 'strisce': c.fillStyle = '#ffffff'; for (let k = 0; k < 3; k++) { c.save(); c.translate(-r * 0.5 + k * r * 0.5, 0); c.transform(1, 0, -0.5, 1, 0, 0); c.fillRect(-r * 0.12, -r, r * 0.24, 2 * r); c.restore(); }
-      c.fillStyle = '#e30613'; c.save(); c.translate(r, 0); c.transform(1, 0, -0.5, 1, 0, 0); c.fillRect(-r * 0.12, -r, r * 0.24, 2 * r); c.restore(); break;
-    case 'onde': c.lineWidth = r * 0.12; c.fillStyle = G.testo; c.beginPath(); c.arc(-r * 0.6, r * 0.2, r * 0.18, 0, 7); c.fill();
-      for (let k = 1; k <= 3; k++) { c.beginPath(); c.arc(-r * 0.6, r * 0.2, r * 0.25 + k * r * 0.33, -0.9, 0.9); c.stroke(); } break;
-    case 'goccia': c.fillStyle = '#2a9fd8'; c.beginPath(); c.moveTo(0, -r); c.bezierCurveTo(r * 0.9, -r * 0.1, r * 0.75, r * 0.85, 0, r * 0.85); c.bezierCurveTo(-r * 0.75, r * 0.85, -r * 0.9, -r * 0.1, 0, -r); c.fill(); break;
-    default: break;
+
+// 09-12-2026 (Gabriele: «le grafiche base sono un po' dull»): ogni sponsor ha uno sfondo suo (sfumature, fasce
+// inclinate, motivi), un segno più ricco e i testi a più livelli (riga piccola, riga grande, slogan, bollino), in corsivo
+// da corsa. Impaginazione comune (disegnaGrafica): da 1,7:1 in su segno a sinistra e testi a destra; sotto (3 × 2,
+// verticali) segno in alto e testi sotto; striscia bassa (barriere) = segno piccolo e solo le righe grandi.
+// Ogni stile dice quanto spazio tengono le sue decorazioni (riserva), così le scritte non ci finiscono sopra.
+// Stessi nomi e stesso ordine di GRAFICHE: i pannelli salvati (grafica = indice) restano gli stessi sponsor.
+const SANS = '"Arial Black", "Arial Bold", Arial, "Liberation Sans", sans-serif';
+const SERIF = 'Georgia, "Times New Roman", "Liberation Serif", serif';
+const STILI = [
+  { // Gran Premio di Roncadelle
+    segnoAffianca: 0.19,                                            // bandiera più piccola: spazio alla scritta lunga
+    riserva: (L, m) => (L.affianca ? { destra: m * (L.striscia ? 0.3 : 0.2) } : { sotto: m * 0.15 }),
+    sfondo(c, W, H, m, L) {
+      lineare(c, 0, 0, W, H, ['#e01a3b', '#a00b22']);
+      c.fillStyle = 'rgba(255,255,255,0.08)';                        // fasci di velocità
+      for (let i = 0; i < 9; i++) obliquo(c, W * (0.05 + i * 0.11), 0, m * (0.02 + (i % 3) * 0.012), H, 0.45);
+      if (L.affianca) { const l = m * (L.striscia ? 0.3 : 0.2); scacchiObliqui(c, W - l, 0, l, H, m * 0.0625, 0.12); }   // bandiera a scacchi sul bordo destro
+      else { c.fillStyle = '#ffffff'; c.fillRect(0, H - m * 0.15, W, m * 0.012); scacchiObliqui(c, 0, H - m * 0.135, W, m * 0.135, m * 0.0675, 0); }
+    },
+    segno(c, r) {                                                      // bandiera a scacchi che sventola, con stella
+      c.fillStyle = '#ffffff'; c.fillRect(-r * 0.78, -r * 0.92, r * 0.09, r * 1.85);
+      const n = 5, l = r * 1.25 / n, onda = (i) => Math.sin(i * 0.9) * r * 0.08;
+      for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) {
+        const x = -r * 0.66 + i * l, y = -r * 0.85 + j * l;
+        c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.beginPath();
+        c.moveTo(x, y + onda(i)); c.lineTo(x + l, y + onda(i + 1)); c.lineTo(x + l, y + l + onda(i + 1)); c.lineTo(x, y + l + onda(i)); c.fill();
+      }
+      c.fillStyle = '#ffd100'; stella(c, r * 0.35, r * 0.62, r * 0.3);
+    },
+    testi: [{ t: 'GRAN PREMIO', s: 0.66, col: '#ffd100', ombra: '#5a0010', sp: 0.03 }, { t: 'DI RONCADELLE', s: 0.8, col: '#ffffff', ombra: '#5a0010' },
+      { t: '2026', s: 0.36, col: '#a00b22', fondo: '#ffffff' }],
+  },
+  { // Pneumatici Falco
+    riserva: (L, m) => ({ sotto: m * 0.1 }),
+    sfondo(c, W, H, m, L) {
+      lineare(c, 0, 0, 0, H, ['#ffdc2e', '#ffc400']);
+      c.fillStyle = 'rgba(0,0,0,0.14)'; battistrada(c, 0, H - m * 0.08, W, m * 0.08);   // impronta del battistrada in basso
+      const B = L.box, p = m * 0.04; c.fillStyle = '#111111';               // fascia nera inclinata dietro le scritte
+      if (L.affianca) obliquo(c, B.x - p * 2, B.y + p, W - B.x + p * 3, B.h - p * 2, 0.18);
+      else obliquo(c, -W * 0.1, B.y - p * 0.5, W * 1.2, B.h + p, 0);
+    },
+    segno(c, r) {
+      c.fillStyle = '#111'; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill();
+      c.fillStyle = '#2b2b2b'; for (let k = 0; k < 24; k++) { c.save(); c.rotate(k * Math.PI / 12); c.fillRect(-r * 0.07, -r, r * 0.14, r * 0.16); c.restore(); }
+      c.strokeStyle = '#ffd100'; c.lineWidth = r * 0.06; c.beginPath(); c.arc(0, 0, r * 0.74, 0, 7); c.stroke();
+      const g = c.createRadialGradient(-r * 0.15, -r * 0.15, r * 0.05, 0, 0, r * 0.6); g.addColorStop(0, '#e6e6e6'); g.addColorStop(1, '#7c7c7c');
+      c.fillStyle = g; c.beginPath(); c.arc(0, 0, r * 0.6, 0, 7); c.fill();
+      c.fillStyle = '#1a1a1a'; for (let k = 0; k < 5; k++) { c.save(); c.rotate(k * 1.2566); c.beginPath(); c.moveTo(-r * 0.09, -r * 0.14); c.lineTo(r * 0.09, -r * 0.14); c.lineTo(r * 0.16, -r * 0.55); c.lineTo(-r * 0.16, -r * 0.55); c.fill(); c.restore(); }
+      c.fillStyle = '#c9c9c9'; c.beginPath(); c.arc(0, 0, r * 0.13, 0, 7); c.fill();
+    },
+    testi: [{ t: 'PNEUMATICI', s: 0.34, col: '#ffffff', sp: 0.12 }, { t: 'FALCO', s: 1, col: '#ffd100' },
+      { t: 'GRIP DA CORSA', s: 0.26, col: '#ffd100', sp: 0.12 }],
+  },
+  { // Caffè Castello
+    riserva: (L, m) => ({ sopra: m * 0.1, sotto: m * 0.15, destra: m * 0.1, sinistra: m * 0.08 }),
+    sfondo(c, W, H, m) {
+      const g = c.createRadialGradient(W * 0.4, H * 0.4, m * 0.1, W * 0.5, H * 0.5, Math.max(W, H) * 0.75);
+      g.addColorStop(0, '#6b4129'); g.addColorStop(1, '#24130a'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.fillStyle = 'rgba(0,0,0,0.3)'; merli(c, 0, H, W, m * 0.12);          // mura del castello in basso
+      c.strokeStyle = '#d9a441'; c.lineWidth = m * 0.012; const p = m * 0.04; c.strokeRect(p, p, W - 2 * p, H - 2 * p);
+      c.lineWidth = m * 0.005; c.strokeRect(p * 1.5, p * 1.5, W - 3 * p, H - 3 * p);
+    },
+    segno(c, r) {
+      c.fillStyle = '#d9a441'; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill();
+      c.fillStyle = '#3b2417'; c.beginPath(); c.arc(0, 0, r * 0.9, 0, 7); c.fill();
+      c.fillStyle = '#f3e2c4';                                          // piattino, tazza, manico
+      c.beginPath(); c.ellipse(0, r * 0.42, r * 0.62, r * 0.1, 0, 0, 7); c.fill();
+      c.beginPath(); c.moveTo(-r * 0.45, -r * 0.08); c.lineTo(r * 0.45, -r * 0.08); c.bezierCurveTo(r * 0.42, r * 0.3, r * 0.25, r * 0.38, 0, r * 0.38); c.bezierCurveTo(-r * 0.25, r * 0.38, -r * 0.42, r * 0.3, -r * 0.45, -r * 0.08); c.fill();
+      c.strokeStyle = '#f3e2c4'; c.lineWidth = r * 0.08; c.beginPath(); c.arc(r * 0.5, r * 0.08, r * 0.14, -1.3, 1.5); c.stroke();
+      c.fillStyle = '#6b4129'; c.beginPath(); c.ellipse(0, -r * 0.08, r * 0.45, r * 0.07, 0, 0, 7); c.fill();
+      c.strokeStyle = 'rgba(243,226,196,0.8)'; c.lineWidth = r * 0.055; c.lineCap = 'round';
+      for (const dx of [-0.2, 0.02, 0.24]) { c.beginPath(); c.moveTo(r * dx, -r * 0.2); c.bezierCurveTo(r * (dx + 0.12), -r * 0.35, r * (dx - 0.12), -r * 0.48, r * dx, -r * 0.64); c.stroke(); }
+      c.lineCap = 'butt';
+    },
+    testi: [{ t: 'Caffè', s: 0.62, col: '#f3e2c4', font: SERIF, peso: 'italic 700' }, { t: 'CASTELLO', s: 0.8, col: '#d9a441', sp: 0.14, dritto: true },
+      { t: 'TORREFAZIONE · DAL 1958', s: 0.17, col: '#f3e2c4', sp: 0.2, dritto: true }],
+  },
+  { // Officina Moro
+    riserva: (L, m) => (L.affianca ? { destra: m * 0.42 } : { sotto: m * 0.2 }),
+    sfondo(c, W, H, m, L) {
+      lineare(c, 0, 0, W, 0, ['#0b4ea2', '#06336d']);
+      c.fillStyle = 'rgba(255,255,255,0.05)'; for (let y = 0; y < H; y += m * 0.06) c.fillRect(0, y, W, m * 0.02);
+      const fasce = [[0, 0.12, '#ffffff'], [0.17, 0.06, '#e30613'], [0.27, 0.04, '#4fa3ff']];
+      if (L.affianca) for (const [d, l, col] of fasce) { c.fillStyle = col; obliquo(c, W - m * 0.5 + m * d, 0, m * l, H, 0.45); }   // livrea sul bordo destro
+      else for (const [d, l, col] of fasce) { c.fillStyle = col; obliquo(c, -m * 0.2, H - m * 0.18 + m * d * 0.45, W + m * 0.4, m * l * 0.45, 0.5); }   // livrea in basso
+    },
+    segno(c, r) {                                                      // chiave inglese su esagono
+      c.fillStyle = '#ffffff'; poligono(c, 6, r, Math.PI / 6); c.fill();
+      c.fillStyle = '#0b4ea2'; poligono(c, 6, r * 0.86, Math.PI / 6); c.fill();
+      c.save(); c.rotate(-Math.PI / 4); c.fillStyle = '#ffffff';
+      c.fillRect(-r * 0.1, -r * 0.4, r * 0.2, r * 0.95);
+      c.beginPath(); c.arc(0, -r * 0.5, r * 0.28, 0, 7); c.fill();
+      c.fillStyle = '#0b4ea2'; c.fillRect(-r * 0.1, -r * 0.85, r * 0.2, r * 0.38);
+      c.fillStyle = '#e30613'; c.beginPath(); c.arc(0, r * 0.52, r * 0.09, 0, 7); c.fill();
+      c.restore();
+    },
+    testi: [{ t: 'OFFICINA', s: 0.36, col: '#9cc8ff', sp: 0.2 }, { t: 'MORO', s: 1, col: '#ffffff', ombra: '#031d40' },
+      { t: 'ELABORAZIONI · ASSISTENZA GARE', s: 0.15, col: '#ffffff', sp: 0.08 }],
+  },
+  { // Radio Pianura 101
+    riserva: () => ({}),
+    sfondo(c, W, H, m) {
+      lineare(c, 0, H, W, 0, ['#3d1466', '#8e1f8f', '#e0237d']);
+      c.fillStyle = 'rgba(255,255,255,0.1)';                             // equalizzatore in basso
+      const n = Math.round(W / (m * 0.06)), l = W / n;
+      for (let i = 0; i < n; i++) { const a = (0.35 + 0.65 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.37))) * H * 0.32; c.fillRect(i * l + l * 0.15, H - a, l * 0.7, a); }
+    },
+    segno(c, r) {
+      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(0, 0, r * 0.2, 0, 7); c.fill();
+      c.strokeStyle = '#ffffff'; c.lineCap = 'round';
+      for (let k = 1; k <= 3; k++) { c.globalAlpha = 1 - k * 0.2; c.lineWidth = r * 0.1; for (const s of [0, Math.PI]) { c.beginPath(); c.arc(0, 0, r * (0.2 + k * 0.26), s - 0.8, s + 0.8); c.stroke(); } }
+      c.globalAlpha = 1; c.lineCap = 'butt';
+    },
+    testi: [{ t: 'RADIO PIANURA', s: 0.34, col: '#ffffff', sp: 0.12 }, { t: '101', s: 1, col: '#ffffff', ombra: '#3d1466', dopo: { t: 'FM', s: 0.32, col: '#ffd1ec' } },
+      { t: 'LA COLONNA SONORA DELLA GARA', s: 0.16, col: '#ffd1ec', sp: 0.06 }],
+  },
+  { // Acqua del Mella
+    riserva: (L, m) => ({ sotto: m * 0.12 }),
+    sfondo(c, W, H, m) {
+      lineare(c, 0, 0, 0, H, ['#ffffff', '#d6eefa']);
+      c.fillStyle = 'rgba(10,92,138,0.08)'; montagne(c, W, H * 0.62, m * 0.3);
+      onda(c, W, H, m * 0.15, m * 0.025, '#7cc6ec'); onda(c, W, H, m * 0.1, m * 0.02, '#2a9fd8'); onda(c, W, H, m * 0.05, m * 0.015, '#0a5c8a');
+    },
+    segno(c, r) {
+      const g = c.createLinearGradient(0, -r, 0, r); g.addColorStop(0, '#6fd0ff'); g.addColorStop(1, '#0a5c8a');
+      c.fillStyle = g; c.beginPath(); c.moveTo(0, -r); c.bezierCurveTo(r * 0.9, -r * 0.1, r * 0.75, r * 0.85, 0, r * 0.85); c.bezierCurveTo(-r * 0.75, r * 0.85, -r * 0.9, -r * 0.1, 0, -r); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.75)'; c.beginPath(); c.ellipse(-r * 0.25, r * 0.2, r * 0.1, r * 0.25, 0.4, 0, 7); c.fill();
+    },
+    testi: [{ t: 'Acqua', s: 0.75, col: '#0a5c8a', font: SERIF, peso: 'italic 700' }, { t: 'DEL MELLA', s: 0.7, col: '#0a5c8a', sp: 0.06 },
+      { t: 'OLIGOMINERALE NATURALE', s: 0.2, col: '#2a9fd8', sp: 0.18, dritto: true }],
+  },
+  { // Testo libero
+    riserva: (L, m) => (L.affianca ? { sinistra: m * 0.28, sotto: m * 0.04 } : { sopra: m * 0.1, sotto: m * 0.06 }),
+    sfondo(c, W, H, m, L) {
+      lineare(c, 0, 0, W, H, ['#2a2a2a', '#111111']);
+      if (L.affianca) { c.fillStyle = '#e30613'; obliquo(c, m * 0.04, 0, m * 0.07, H, 0.3); c.fillStyle = '#ffffff'; obliquo(c, m * 0.15, 0, m * 0.025, H, 0.3); }
+      else { c.fillStyle = '#e30613'; c.fillRect(0, 0, W, m * 0.05); c.fillStyle = '#ffffff'; c.fillRect(0, m * 0.065, W, m * 0.015); }
+      c.fillStyle = '#e30613'; c.fillRect(0, H - m * 0.035, W, m * 0.035);
+    },
+    segno: null,
+  },
+];
+
+/** disegna la grafica k su un contesto 2D W × H (px); testo = testo libero (| o a capo per le righe) */
+export function disegnaGrafica(c, k, W, H, testo = '') {
+  const S = STILI[k] || STILI[0], m = Math.min(W, H), striscia = W > H * 2.6, L = { affianca: W >= H * 1.7, striscia };
+  const R = { sopra: 0, sotto: 0, destra: 0, sinistra: 0, ...S.riserva?.(L, m) };
+  const y0 = R.sopra, hh = H - R.sopra - R.sotto, x0 = R.sinistra, ww = W - R.sinistra - R.destra;
+  let em = null;
+  if (L.affianca) {        // segno a sinistra, testi a destra
+    if (S.segno) { const r = hh * (striscia ? 0.4 : S.segnoAffianca || 0.26); em = { x: x0 + hh * 0.08 + r, y: y0 + hh / 2, r }; L.box = { x: em.x + r * 1.2, y: y0 + hh * 0.06, w: x0 + ww - em.x - r * 1.2 - m * 0.04, h: hh * 0.88 }; }
+    else L.box = { x: x0 + m * 0.06, y: y0 + hh * 0.06, w: ww - m * 0.12, h: hh * 0.88 };
+  } else {                 // segno in alto, testi sotto
+    if (S.segno) { const r = Math.min(ww * 0.3, hh * 0.21); em = { x: x0 + ww / 2, y: y0 + hh * 0.06 + r, r }; L.box = { x: x0 + ww * 0.05, y: em.y + r * 1.2, w: ww * 0.9, h: y0 + hh - em.y - r * 1.2 - hh * 0.04 }; }
+    else L.box = { x: x0 + ww * 0.06, y: y0 + hh * 0.08, w: ww * 0.88, h: hh * 0.84 };
   }
+  S.sfondo(c, W, H, m, L);
+  if (em) { c.save(); c.translate(em.x, em.y); S.segno(c, em.r); c.restore(); }
+  const testi = S.testi || (testo || 'Il tuo testo').toUpperCase().split(/\s*\|\s*|\n/).slice(0, 3).map((t, i, a) => ({ t, s: a.length > 1 && i ? 0.6 : 1, col: '#ffffff', ombra: '#000000' }));
+  // su una striscia bassa restano solo le righe grandi (lo slogan sarebbe illeggibile)
+  const righe = striscia ? testi.filter((r) => r.s >= 0.6) : testi;
+  const B = L.box; scriviBlocco(c, righe.length ? righe : testi.slice(0, 1), B.x, B.y, B.w, B.h);
 }
+
+/** righe di testo centrate nel riquadro, alla misura più grande che ci sta (s = misura relativa della riga) */
+function scriviBlocco(c, righe, x, y, w, h) {
+  const font = (r, fs) => `${r.peso || '900'} ${fs}px ${r.font || SANS}`, larg = (r, u) => {
+    c.font = font(r, r.s * u); c.letterSpacing = `${(r.sp || 0) * r.s * u}px`;
+    let l = c.measureText(r.t).width; if (r.dopo) { c.font = font(r.dopo, r.dopo.s * u); l += c.measureText(r.dopo.t).width + u * 0.08; }
+    return l + (r.fondo ? r.s * u * 0.6 : 0);
+  };
+  const alto = righe.reduce((a, r) => a + r.s * 1.12, 0);
+  let u = Math.min(h * 0.78 / alto, 420); for (const r of righe) u = Math.min(u, (w * 0.9) / (larg(r, 100) / 100));
+  let yy = y + h / 2 - (alto * u) / 2;
+  for (const r of righe) {
+    const fs = r.s * u; yy += fs * 1.12; const base = yy - fs * 0.2, l = larg(r, u), x0 = x + w / 2 - l / 2;
+    c.save(); c.translate(x0, base); if (!r.dritto && !r.font) c.transform(1, 0, -0.18, 1, 0, 0);    // corsivo da corsa
+    if (r.fondo) { c.fillStyle = r.fondo; c.fillRect(-fs * 0.1, -fs * 0.9, l + fs * 0.2, fs * 1.08); }
+    c.font = font(r, fs); c.letterSpacing = `${(r.sp || 0) * fs}px`; c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+    const px = r.fondo ? fs * 0.3 : 0;
+    if (r.ombra) { c.fillStyle = r.ombra; c.fillText(r.t, px + fs * 0.05, fs * 0.05); }
+    c.fillStyle = r.col; c.fillText(r.t, px, 0);
+    if (r.dopo) { const lt = c.measureText(r.t).width; c.font = font(r.dopo, r.dopo.s * u); c.fillStyle = r.dopo.col; c.letterSpacing = '0px'; c.fillText(r.dopo.t, px + lt + u * 0.08, -fs * 0.42); }
+    c.restore();
+  }
+  c.letterSpacing = '0px';
+}
+function lineare(c, x0, y0, x1, y1, colori) { const g = c.createLinearGradient(x0, y0, x1, y1); colori.forEach((k, i) => g.addColorStop(i / (colori.length - 1), k)); c.fillStyle = g; c.fillRect(0, 0, c.canvas.width, c.canvas.height); }
+/** parallelogramma x, y, largo l, alto h, inclinato di `inc` (spostamento orizzontale per unità di altezza) */
+function obliquo(c, x, y, l, h, inc) { c.beginPath(); c.moveTo(x + h * inc, y); c.lineTo(x + l + h * inc, y); c.lineTo(x + l, y + h); c.lineTo(x, y + h); c.fill(); }
+function scacchiObliqui(c, x, y, l, h, q, inc = 0.25) {
+  c.save(); c.beginPath(); c.moveTo(x + h * inc, y); c.lineTo(x + l + h, y); c.lineTo(x + l, y + h); c.lineTo(x, y + h); c.clip();
+  for (let i = -2; i * q < l + h; i++) for (let j = 0; j * q < h; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(x + i * q, y + j * q, q, q); }
+  c.restore();
+}
+function stella(c, x, y, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.fill(); }
+function poligono(c, n, r, a0 = 0) { c.beginPath(); for (let i = 0; i < n; i++) { const a = a0 + i * 2 * Math.PI / n; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); }
+function battistrada(c, x, y, w, h) { for (let px = x; px < x + w; px += h * 0.9) { c.beginPath(); c.moveTo(px, y); c.lineTo(px + h * 0.5, y); c.lineTo(px + h * 0.8, y + h); c.lineTo(px + h * 0.3, y + h); c.fill(); } }
+function merli(c, x, yb, w, h) { c.beginPath(); c.moveTo(x, yb); for (let px = x; px < x + w; px += h * 1.4) { c.lineTo(px, yb - h); c.lineTo(px + h * 0.7, yb - h); c.lineTo(px + h * 0.7, yb - h * 0.6); c.lineTo(px + h * 1.4, yb - h * 0.6); } c.lineTo(x + w, yb); c.fill(); }
+function montagne(c, W, yb, h) { c.beginPath(); c.moveTo(0, yb); const n = 5; for (let i = 0; i <= n * 2; i++) c.lineTo((W * i) / (n * 2), yb - (i % 2 ? h * (0.6 + 0.4 * Math.abs(Math.sin(i))) : h * 0.15)); c.lineTo(W, c.canvas.height); c.lineTo(0, c.canvas.height); c.fill(); }
+function onda(c, W, H, alto, amp, col) { c.fillStyle = col; c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W; x += 8) c.lineTo(x, H - alto - Math.sin(x / (amp * 6) + alto) * amp); c.lineTo(W, H); c.fill(); }
 
 /** immagine della diretta sul maxischermo: tracciato, LIVE, classifica (nomi inventati) */
 let TEX_DIRETTA = null;
@@ -463,8 +633,14 @@ export function luciArredi(elementi, terreno) {
     if (!e.punti?.length || (e.classe !== 'lampione' && e.classe !== 'torre_faro')) continue;
     const [x, y] = e.punti[0], a = THREE.MathUtils.degToRad(e.rot || 0), c = Math.cos(a), s = Math.sin(a), z = terreno.z(x, y), H = misure(e).h;
     if (e.classe === 'lampione') out.push({ p: [x + c * 1.45, y + s * 1.45, z + H - 0.4], colore: '#ffe2b0', raggio: 16, forza: 1, tipo: 'lampione' });
-    else out.push({ p: [x + c * 1.2, y + s * 1.2, z + H + 0.8], colore: '#f4f7ff', raggio: Math.max(30, H * 1.6), forza: 1.6, forzaLuce: Math.max(6, H * H / 90), tipo: 'torre_faro',
-      terra: [x + c * H * 0.85, y + s * H * 0.85] });
+    // 09-12 (Gabriele: «le torri faro inondano l'asfalto di luce in modo fastidioso e irrealistico»): la torre è un
+    // proiettore (notte.js, SpotLight) puntato davanti a sé verso «rot», con il centro del fascio a 1,2 H dal fusto (~40°
+    // verso il basso, il telaio è inclinato di 25° più l'apertura dei fari); w = larghezza del telaio (più fari, più luce)
+    else {
+      const mira = [x + c * H * 1.2, y + s * H * 1.2];
+      out.push({ p: [x + c * 1.2, y + s * 1.2, z + H + 0.8], colore: '#f4f7ff', raggio: Math.max(30, H * 1.6), forza: 1.6, tipo: 'torre_faro',
+        terra: mira, mira, h: H, w: misure(e).w, dir: [c, s] });
+    }
   }
   return out;
 }

@@ -4,6 +4,19 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta in 
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## 1.2.1 — 11 dicembre 2026
+
+### Comunicazioni
+- Campanella nel menu: ti avvisa quando qualcuno batte un tuo record del mondo o ti supera in classifica.
+- Pallino sul trofeo e sui circuiti: ti porta dritto alla classifica, con la sfida a chi ti ha superato.
+
+### Piste
+- Roncacircuit: tutte le modifiche di Circuit Studio dal 21 novembre (corsie box, vie di fuga, arredi, manifesti). Classifiche invariate.
+- Barriere, muri e siepi chiusi, senza fessure.
+- Di notte le torri faro illuminano la pista come proiettori veri.
+- Urti più giusti contro le teste di TecPro e gomme.
+- Porto Azzurro: tribune del lungomare sul mare, non più sott'acqua; tribuna nuova al Tornante di San Rocco.
+
 ## 1.2.0 — 9 dicembre 2026
 
 ### Classifica mondiale

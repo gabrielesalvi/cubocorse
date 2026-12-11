@@ -15,6 +15,7 @@ import { Ghost, caricaGhost, salvaGhost, elencoGhost } from './gfx/ghost.js';
 import { datiGhost } from './sim/ghostdati.js';
 import * as MON from './ui/mondiale.js';     // 30-11 fase 3: classifica mondiale
 import { PaginaRecord } from './ui/paginarecord.js';
+import * as COM from './ui/comunicazioni.js';   // 11-12: comunicazioni (record battuti) con la campanella
 import * as PIL from './ui/pilota.js';            // 30-11 notte: statistiche del pilota ed eventi anonimi   // 30-11 sera: schermata dei record
 import { CameraRig, VISUALI_NOMI } from './gfx/cameras.js';
 import { AudioEngine } from './audio/audio.js';
@@ -190,6 +191,7 @@ class App {
     requestAnimationFrame((t) => this.frame(t));
     this.prepara();                   // la pista scelta si costruisce dietro il menu
     this.paginaRec.daIndirizzo();     // #record/<pista>/<modalità>
+    this.avviaComunicazioni();
     if (MON.server()) MON.mandaCoda().then((n) => { if (n) UI.toast(`${n} ${n === 1 ? 'sessione mandata' : 'sessioni mandate'} alla classifica mondiale`, 2400); this.recordMenu(); });
     if (Q.get('via')) this.go();
     if (Q.get('misura')) avviaMisura(this, /^(basso|medio|alto|ultra|telefono)$/.test(Q.get('misura')) ? Q.get('misura') : (document.body.classList.contains('tocco') ? 'telefono' : 'basso'));
@@ -559,6 +561,7 @@ class App {
         if (a === 'chiudiImp') UI.showScreen('impostazioni', false);
         if (a === 'storico') this.apriStorico();
         if (a === 'record') { UI.apriFoglio(null); this.paginaRec.apri(); }
+        if (a === 'comunicazioni') { UI.apriFoglio('comunicazioni'); this.listaComunicazioni(); COM.segnaLetti(); }
         if (a === 'chiudiStorico') UI.showScreen('storico', false);
         if (a === 'novita') this.apriNovita();
         if (a === 'chiudiNovita') UI.showScreen('novita', false);
@@ -770,6 +773,7 @@ class App {
     this.mode = 'menu';
     this.setupRace(false);
     this.recordMenu();
+    this.controllaPosizioni?.();
   }
 
   // ---------------------------------------------------------------- record
@@ -795,6 +799,59 @@ class App {
     tr.title = `Record di ${this.nomiPiste?.[id] || id}: apri la schermata dei record`;
     UI.aggiornaRecordVarianti();
     if (MON.server() && !mondo) MON.recordMondiali().then(() => this.recordMenu()).catch(() => {});
+  }
+
+  // ---------------------------------------------------------------- 11-12: comunicazioni
+  /** record del mondo battuti: pallino sul trofeo (record da guardare), sulla campanella (messaggi non letti) e sui circuiti.
+   *  I record si riscaricano ogni 2 minuti mentre si è nel menu (e quando si torna sulla pagina) */
+  avviaComunicazioni() {
+    COM.quando((nuovi) => this.aggiornaComunicazioni(nuovi));
+    $id('comsvuota').onclick = () => { COM.svuota(); this.listaComunicazioni(); };
+    const scarica = () => {
+      if (this.mode !== 'menu' || !MON.server() || document.visibilityState !== 'visible') return;
+      MON.recordMondiali(true).then(() => this.recordMenu()).catch(() => {});
+      this.controllaPosizioni();
+    };
+    setInterval(scarica, 120000);
+    document.addEventListener('visibilitychange', scarica);
+    this.controllaPosizioni();
+    this.aggiornaComunicazioni([]);
+  }
+  /** le tue posizioni nelle classifiche mondiali: chi ti ha superato (server vecchio senza /posizioni: niente) */
+  controllaPosizioni() {
+    if (this._posInCorso) return;
+    this._posInCorso = true;
+    MON.posizioni().then((l) => { if (l) COM.controlla(l); }).catch(() => {}).finally(() => { this._posInCorso = false; });
+  }
+  aggiornaComunicazioni(nuovi) {
+    const badge = (id, n) => { const b = $id(id); if (!b) return; b.textContent = n > 9 ? '9+' : String(n); b.classList.toggle('hidden', !n); };
+    const daVedere = new Set(COM.daVedere().map((x) => `${x.pk}|${x.modalita}`)).size;
+    badge('ntrofeo', daVedere);
+    badge('ncampana', COM.nonLetti());
+    const tr = $id('btrofeo');
+    if (tr) tr.title = daVedere ? `${daVedere === 1 ? 'Una novità' : `${daVedere} novità`} nelle tue classifiche: apri per vederle` : 'Record, i tuoi giri e storico delle gare';
+    UI.aggiornaNovitaPista();
+    if (nuovi.length) {
+      if (UI.foglioAperto() === 'comunicazioni') this.listaComunicazioni();
+      if (this.mode === 'menu') {
+        const x = nuovi[0], t = COM.testo(x, this.nomePista(x.pk), UI.fmt);
+        UI.toast(nuovi.length > 1 ? `${nuovi.length} novità nelle tue classifiche: guarda la campanella` : `${t.titolo} · ${t.testo}`, 5000);
+        if (tr) { tr.classList.remove('nuovo-record'); void tr.offsetWidth; tr.classList.add('nuovo-record'); }
+      }
+    }
+  }
+  nomePista(pk) { const id = COM.pistaDaChiave(pk), v = COM.versioneDaChiave(pk); const n = this.nomiPiste?.[id] || id; return v && v !== versionePista(id) ? `${n} (pista v${v})` : n; }
+  listaComunicazioni() {
+    const L = $id('comlista'); if (!L) return;
+    const mm = COM.messaggi(), esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const quando = (d) => { const t = new Date(d), oggi = new Date(); return t.toDateString() === oggi.toDateString() ? t.toTimeString().slice(0, 5) : `${String(t.getDate()).padStart(2, '0')}-${String(t.getMonth() + 1).padStart(2, '0')}`; };
+    const sorpasso = '<svg viewBox="0 0 24 24"><path d="M7 17L17 7M17 7H9M17 7v8"/><path d="M5 21h6"/></svg>';
+    const trofeo = '<svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>';
+    L.innerHTML = mm.length ? mm.map((x, i) => {
+      const t = COM.testo(x, this.nomePista(x.pk), UI.fmt);
+      return `<button class="com${x.letto ? '' : ' nonletto'}${x.tipo === 'record' ? ' mio' : ''}" data-i="${i}" title="Apri la classifica di questa pista">${x.tipo === 'record' ? trofeo : sorpasso}<div><b>${esc(t.titolo)}</b><span>${esc(t.testo)}</span><em>${esc(t.invito)} ›</em></div><small>${quando(x.data)}</small></button>`;
+    }).join('') : `<p class="vuoto">${MON.server() ? 'Nessuna comunicazione. Se qualcuno batte un tuo record del mondo o ti supera in classifica, lo trovi qui.' : 'Le comunicazioni arrivano con la classifica mondiale, che qui è spenta.'}</p>`;
+    L.querySelectorAll('.com').forEach((b) => { b.onclick = () => { const x = mm[+b.dataset.i]; UI.apriFoglio(null); this.paginaRec.apri(COM.pistaDaChiave(x.pk), x.modalita, COM.versioneDaChiave(x.pk)); this.aggiornaComunicazioni([]); }; });
   }
 
   /** nome da mostrare di un'ora del giorno o di un meteo (chiavi dei due mondi) */

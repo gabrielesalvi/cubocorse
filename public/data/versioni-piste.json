@@ -48,8 +48,15 @@
     "gioco": "1.0.0",
     "fisica": 1,
     "pacchetto": 1,
-    "impronta": "2c333029b52d",
-    "nota": "prima versione ufficiale (Cubo Corse 1.0)"
+    "impronta": "8225086b7dad",
+    "nota": "prima versione ufficiale (Cubo Corse 1.0)",
+    "ritocchi": [
+     {
+      "dal": "2026-12-11",
+      "impronta_prima": "2c333029b52d",
+      "nota": "11-12: reimport da Circuit Studio ec2e897 per la 1.2.1, stessa versione per scelta di Gabriele («non cambiare la versione di nessuna pista»)"
+     }
+    ]
    }
   ],
   "roncadelle-B": [
@@ -58,14 +65,19 @@
     "dal": "2026-11-21",
     "gioco": "1.0.0",
     "fisica": 1,
-    "pacchetto": 1,
-    "impronta": "4090eadb88cd",
+    "pacchetto": 2,
+    "impronta": "6de26e2260c8",
     "nota": "prima versione ufficiale (Cubo Corse 1.0)",
     "ritocchi": [
      {
       "dal": "2026-12-09",
       "impronta_prima": "bc465070013b",
       "nota": "TecPro e gomme 25 cm verso la pista ai capi contro i muri (angolino del 27-11): giro dell'IA invariato, decisione di Gabriele 09-12"
+     },
+     {
+      "dal": "2026-12-11",
+      "impronta_prima": "4090eadb88cd",
+      "nota": "11-12: reimport da Circuit Studio ec2e897 per la 1.2.1, stessa versione per scelta di Gabriele («non cambiare la versione di nessuna pista»)"
      }
     ]
    }
@@ -77,8 +89,15 @@
     "gioco": "1.0.0",
     "fisica": 1,
     "pacchetto": 1,
-    "impronta": "74c08e52a558",
-    "nota": "prima versione ufficiale (Cubo Corse 1.0)"
+    "impronta": "2ee500fab28f",
+    "nota": "prima versione ufficiale (Cubo Corse 1.0)",
+    "ritocchi": [
+     {
+      "dal": "2026-12-11",
+      "impronta_prima": "74c08e52a558",
+      "nota": "11-12: reimport da Circuit Studio ec2e897 per la 1.2.1, stessa versione per scelta di Gabriele («non cambiare la versione di nessuna pista»)"
+     }
+    ]
    }
   ],
   "roncadelle-nenni-B": [
@@ -88,13 +107,18 @@
     "gioco": "1.0.0",
     "fisica": 1,
     "pacchetto": 1,
-    "impronta": "5812212c4aa3",
+    "impronta": "d182b71ff7f6",
     "nota": "prima versione ufficiale (Cubo Corse 1.0)",
     "ritocchi": [
      {
       "dal": "2026-12-09",
       "impronta_prima": "966c206b4d3d",
       "nota": "TecPro e gomme 25 cm verso la pista ai capi contro i muri (angolino del 27-11): giro dell'IA invariato, decisione di Gabriele 09-12"
+     },
+     {
+      "dal": "2026-12-11",
+      "impronta_prima": "5812212c4aa3",
+      "nota": "11-12: reimport da Circuit Studio ec2e897 per la 1.2.1, stessa versione per scelta di Gabriele («non cambiare la versione di nessuna pista»)"
      }
     ]
    }
@@ -117,8 +141,15 @@
     "gioco": "1.2.0",
     "fisica": 1,
     "pacchetto": 1,
-    "impronta": "848ec98ed3af",
-    "nota": "pista nuova"
+    "impronta": "490ec1a9f719",
+    "nota": "pista nuova",
+    "ritocchi": [
+     {
+      "dal": "2026-12-11",
+      "impronta_prima": "848ec98ed3af",
+      "nota": "11-12: reimport da Circuit Studio ec2e897 per la 1.2.1, stessa versione per scelta di Gabriele («non cambiare la versione di nessuna pista»)"
+     }
+    ]
    }
   ],
   "roncadelle-treangol-A": [
@@ -139,8 +170,15 @@
     "gioco": "1.2.0",
     "fisica": 1,
     "pacchetto": 1,
-    "impronta": "2129528198ff",
-    "nota": "pista nuova"
+    "impronta": "e7088fbc8236",
+    "nota": "pista nuova",
+    "ritocchi": [
+     {
+      "dal": "2026-12-11",
+      "impronta_prima": "2129528198ff",
+      "nota": "11-12: reimport da Circuit Studio ec2e897 per la 1.2.1, stessa versione per scelta di Gabriele («non cambiare la versione di nessuna pista»)"
+     }
+    ]
    }
   ]
  }

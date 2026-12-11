@@ -6,6 +6,33 @@ import { BARRIERE, RETE, col, materiale } from './stile.js';
 import { preparaAvanti } from './avanti.js';
 
 const H = (x, y, k = 0) => { const v = Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+// 09-12 (Gabriele: «le barriere sono cave e si nota sul lato più corto; anche siepi e muri»): le scatole lungo una linea
+// sono chiuse. Prima ogni tratto era un parallelepipedo a sé, aperto alle due teste: ai capi si vedeva dentro e dove la
+// linea piega i due tratti si aprivano sul lato esterno (fessura). Ora i tratti si uniscono a quartabuono (giunto a 45°,
+// stessi vertici, nessuna fessura) e ci sono le testate ai capi; dove la linea torna quasi indietro (oltre ~130°) il giunto
+// sarebbe troppo lungo: lì i tratti restano separati, ciascuno chiuso dalla sua testata.
+const MITRA_MAX = 2.4;                     // 1/cos(metà angolo) massimo: ~130° di svolta
+function giunti(P) {
+  const N = [];                            // normale (sinistra del verso) di ogni tratto; i tratti nulli prendono quella vicina
+  for (let i = 0; i < P.length - 1; i++) {
+    const dx = P[i + 1][0] - P[i][0], dy = P[i + 1][1] - P[i][1], d = Math.hypot(dx, dy);
+    N.push(d > 1e-6 ? [-dy / d, dx / d] : null);
+  }
+  for (let i = 1; i < N.length; i++) if (!N[i]) N[i] = N[i - 1];
+  for (let i = N.length - 2; i >= 0; i--) if (!N[i]) N[i] = N[i + 1];
+  const M = P.map((_, i) => {              // vettore del giunto nel punto i (null = capo o svolta troppo stretta)
+    if (i === 0 || i === P.length - 1 || !N[i - 1] || !N[i]) return null;
+    const a = N[i - 1], b = N[i], sx = a[0] + b[0], sy = a[1] + b[1], l = Math.hypot(sx, sy); if (l < 1e-6) return null;
+    const c = (sx * b[0] + sy * b[1]) / l; if (1 / c > MITRA_MAX) return null;   // c = cos(metà angolo)
+    return [sx / l / c, sy / l / c];
+  });
+  return {
+    // spostamento per il tratto j al suo punto i (i = j o j + 1): il giunto se c'è, se no la normale del tratto
+    v: (i, j) => M[i] || N[j] || [0, 0],
+    testa: (i) => !M[i],                   // al punto i serve la testata
+  };
+}
+const testata = (arr, p, q, z, h0, h1) => arr.push(p[0], p[1], z + h0, q[0], q[1], z + h0, q[0], q[1], z + h1, p[0], p[1], z + h0, q[0], q[1], z + h1, p[0], p[1], z + h1);
 const quote = (P, terreno, alza) => P.map(p => (p.length > 2 ? p[2] : terreno.z(p[0], p[1]) + (alza ? alza(p[0], p[1]) : 0)));
 
 export function linee(lista, { terreno, nome, info = () => ({}), spessore = 0.25, alza = null, blocco = 0 }) {
@@ -15,17 +42,21 @@ export function linee(lista, { terreno, nome, info = () => ({}), spessore = 0.25
     if (l.tipo === 'pneumatici') { pile.push({ l, AV: avanti(l) }); continue; }
     const AV = avanti(l), st = BARRIERE[l.tipo] || BARRIERE.barriera, h = l.h || st.h, P = AV ? AV.punti : l.punti, sp = st.sp || spessore;
     if (!P || P.length < 2) continue;
-    const pos = [], base = quote(P, terreno, alza);
+    const pos = [], base = quote(P, terreno, alza), G = giunti(P), r = sp / 2;
     for (let i = 0; i < P.length - 1; i++) {
       const [x0, y0] = P[i], [x1, y1] = P[i + 1], z0 = base[i], z1 = base[i + 1];
-      const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy) || 1, nx = -dy / d * sp / 2, ny = dx / d * sp / 2;
+      if (Math.hypot(x1 - x0, y1 - y0) < 1e-6) continue;
+      const [n0x, n0y] = G.v(i, i), [n1x, n1y] = G.v(i + 1, i);
       // 'fuori': tutto dal lato opposto alla pista; 27-11: meno av (TecPro avanti verso la pista, avanti.js)
       const k0 = st.fuori ? -(1 - 2 * (AV ? AV.av[i] : 0) / sp) : 0, k1 = st.fuori ? -(1 - 2 * (AV ? AV.av[i + 1] : 0) / sp) : 0;
-      // due facce laterali + sommità (un parallelepipedo aperto alle estremità: basso costo, si legge bene)
-      const A = [x0 + nx * (1 + k0), y0 + ny * (1 + k0)], B = [x1 + nx * (1 + k1), y1 + ny * (1 + k1)], C = [x1 - nx * (1 - k1), y1 - ny * (1 - k1)], D = [x0 - nx * (1 - k0), y0 - ny * (1 - k0)];
+      // due facce laterali + sommità, giunti a quartabuono e testate (09-12: prima era aperto alle estremità)
+      const A = [x0 + n0x * r * (1 + k0), y0 + n0y * r * (1 + k0)], B = [x1 + n1x * r * (1 + k1), y1 + n1y * r * (1 + k1)],
+        C = [x1 - n1x * r * (1 - k1), y1 - n1y * r * (1 - k1)], D = [x0 - n0x * r * (1 - k0), y0 - n0y * r * (1 - k0)];
       const q = (p, q2, za, zb, zc, zd) => pos.push(p[0], p[1], za, q2[0], q2[1], zb, q2[0], q2[1], zc, p[0], p[1], za, q2[0], q2[1], zc, p[0], p[1], zd);
       q(A, B, z0, z1, z1 + h, z0 + h); q(C, D, z1, z0, z0 + h, z1 + h);
       pos.push(A[0], A[1], z0 + h, B[0], B[1], z1 + h, C[0], C[1], z1 + h, A[0], A[1], z0 + h, C[0], C[1], z1 + h, D[0], D[1], z0 + h);
+      if (G.testa(i)) testata(pos, D, A, z0, 0, h);
+      if (G.testa(i + 1)) testata(pos, B, C, z1, 0, h);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     parti.push({ g, info: { livello: nome, tipo: l.tipo, ...info(l) }, colore: col(st.c) });
@@ -114,20 +145,25 @@ export function gomme(lista, { terreno, alza = null, nome = 'Barriera', info = (
 // ogni 2 m). Sul cavalcavia ('parapetto') sta sopra un cordolo di cemento, come negli screen 12-13.
 function guardrail(l, parti, terreno, alza, nome, info) {
   const P = l.punti; if (!P || P.length < 2) return;
-  const base = quote(P, terreno, alza), ponte = l.tipo === 'parapetto', zc = ponte ? 0.3 : 0;
+  const base = quote(P, terreno, alza), ponte = l.tipo === 'parapetto', zc = ponte ? 0.3 : 0, G = giunti(P);
   const pos = { cemento: [], lama: [], pali: [] };
-  const scat = (arr, a, b, za, zb, h0, h1, sp) => {
-    const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, nx = -dy / d * sp / 2, ny = dx / d * sp / 2;
-    const A = [a[0] + nx, a[1] + ny], B = [b[0] + nx, b[1] + ny], C = [b[0] - nx, b[1] - ny], D = [a[0] - nx, a[1] - ny];
+  // n0, n1 = vettori del giunto ai due capi (giunti(); per i pali la normale del tratto)
+  const scat = (arr, a, b, za, zb, h0, h1, sp, capo0 = true, capo1 = true, n0 = null, n1 = null) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, r = sp / 2;
+    n0 ||= [-dy / d, dx / d]; n1 ||= n0;
+    const A = [a[0] + n0[0] * r, a[1] + n0[1] * r], B = [b[0] + n1[0] * r, b[1] + n1[1] * r], C = [b[0] - n1[0] * r, b[1] - n1[1] * r], D = [a[0] - n0[0] * r, a[1] - n0[1] * r];
     const q = (p, q2, z1, z2, z3, z4) => arr.push(p[0], p[1], z1, q2[0], q2[1], z2, q2[0], q2[1], z3, p[0], p[1], z1, q2[0], q2[1], z3, p[0], p[1], z4);
     q(A, B, za + h0, zb + h0, zb + h1, za + h1); q(C, D, zb + h0, za + h0, za + h1, zb + h1);
     arr.push(A[0], A[1], za + h1, B[0], B[1], zb + h1, C[0], C[1], zb + h1, A[0], A[1], za + h1, C[0], C[1], zb + h1, D[0], D[1], za + h1);
+    if (capo0) testata(arr, D, A, za, h0, h1);                         // 09-12: testate (i pali erano due lastre)
+    if (capo1) testata(arr, B, C, zb, h0, h1);
   };
   let prossimo = 0, s = 0;
   for (let i = 0; i < P.length - 1; i++) {
     const a = P[i], b = P[i + 1], za = base[i], zb = base[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (ponte) scat(pos.cemento, a, b, za, zb, 0, zc, 0.45);
-    scat(pos.lama, a, b, za, zb, zc + 0.45, zc + 0.78, 0.07);
+    const c0 = G.testa(i), c1 = G.testa(i + 1), g0 = G.v(i, i), g1 = G.v(i + 1, i);
+    if (d > 1e-6 && ponte) scat(pos.cemento, a, b, za, zb, 0, zc, 0.45, c0, c1, g0, g1);
+    if (d > 1e-6) scat(pos.lama, a, b, za, zb, zc + 0.45, zc + 0.78, 0.07, c0, c1, g0, g1);
     while (prossimo <= s + d) {
       const t = d ? (prossimo - s) / d : 0, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = za + (zb - za) * t;
       const ux = d ? (b[0] - a[0]) / d * 0.05 : 0.05, uy = d ? (b[1] - a[1]) / d * 0.05 : 0;
@@ -204,13 +240,17 @@ export function recinzioni(lista, { terreno, nome, strada = null }) {
   const P3 = [], C3 = [], T3 = [], TC = [];
   const col = new THREE.Color();
   // parallelepipedo lungo il segmento a-b, spostato di off lungo la normale n, fra z+za e z+zb
-  const scatola = (OUT, CO, a, b, za0, za1, h0, h1, sp, off, n, colore) => {
-    const nx = n[0], ny = n[1], o1 = off - sp / 2, o2 = off + sp / 2;
-    const A = [a[0] + nx * o1, a[1] + ny * o1], B = [b[0] + nx * o1, b[1] + ny * o1], C = [b[0] + nx * o2, b[1] + ny * o2], D = [a[0] + nx * o2, a[1] + ny * o2];
+  // n = [vettore del giunto al capo a, al capo b] (giunti(): a quartabuono, così due tratti di fila non lasciano fessure)
+  // h1 = altezza in cima, uguale ai due capi o [al capo a, al capo b]
+  const scatola = (OUT, CO, a, b, za0, za1, h0, hc, sp, off, n, colore, capo0 = true, capo1 = true) => {
+    const [m0, m1] = n, o1 = off - sp / 2, o2 = off + sp / 2, [ha, hb] = Array.isArray(hc) ? hc : [hc, hc];
+    const A = [a[0] + m0[0] * o1, a[1] + m0[1] * o1], B = [b[0] + m1[0] * o1, b[1] + m1[1] * o1], C = [b[0] + m1[0] * o2, b[1] + m1[1] * o2], D = [a[0] + m0[0] * o2, a[1] + m0[1] * o2];
     const quad = (p, q, r, s) => { OUT.push(...p, ...q, ...r, ...p, ...r, ...s); for (let i = 0; i < 6; i++) CO.push(colore.r, colore.g, colore.b); };
-    quad([A[0], A[1], za0 + h0], [B[0], B[1], za1 + h0], [B[0], B[1], za1 + h1], [A[0], A[1], za0 + h1]);
-    quad([C[0], C[1], za1 + h0], [D[0], D[1], za0 + h0], [D[0], D[1], za0 + h1], [C[0], C[1], za1 + h1]);
-    quad([A[0], A[1], za0 + h1], [B[0], B[1], za1 + h1], [C[0], C[1], za1 + h1], [D[0], D[1], za0 + h1]);
+    quad([A[0], A[1], za0 + h0], [B[0], B[1], za1 + h0], [B[0], B[1], za1 + hb], [A[0], A[1], za0 + ha]);
+    quad([C[0], C[1], za1 + h0], [D[0], D[1], za0 + h0], [D[0], D[1], za0 + ha], [C[0], C[1], za1 + hb]);
+    quad([A[0], A[1], za0 + ha], [B[0], B[1], za1 + hb], [C[0], C[1], za1 + hb], [D[0], D[1], za0 + ha]);
+    if (capo0) quad([D[0], D[1], za0 + h0], [A[0], A[1], za0 + h0], [A[0], A[1], za0 + ha], [D[0], D[1], za0 + ha]);   // 09-12: testate
+    if (capo1) quad([B[0], B[1], za1 + h0], [C[0], C[1], za1 + h0], [C[0], C[1], za1 + hb], [B[0], B[1], za1 + hb]);
   };
   for (const l of lista) {
     const P = l.punti; if (!P || P.length < 2) continue;
@@ -222,23 +262,27 @@ export function recinzioni(lista, { terreno, nome, strada = null }) {
     const cSiepe = col.clone().set(SIEPI[Math.floor(u2 * (SIEPI.length - 0.6)) % SIEPI.length]);
     const cMuro = col.clone().set(MURI[Math.floor(u2 * MURI.length) % MURI.length]);
     const hS = 1.7 + 0.6 * H(m[0], m[1], 2);
+    // lato del giardino del tratto j (la siepe dietro al muro cambia lato se cambia questo: lì serve la testata)
+    const G = giunti(P);
+    const latoDi = (j) => { if (j < 0 || j >= P.length - 1) return 0; const dx = P[j + 1][0] - P[j][0], dy = P[j + 1][1] - P[j][1]; return v ? (-dy * v[0] + dx * v[1] > 0 ? -1 : 1) : 1; };
     for (let i = 0; i < P.length - 1; i++) {
       const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy); if (d < 0.05) continue;
-      const n = [-dy / d, dx / d], lato = v ? (n[0] * v[0] + n[1] * v[1] > 0 ? -1 : 1) : 1;   // +n o -n verso il giardino
-      const za = z[i], zb = z[i + 1];
+      const nn = [-dy / d, dx / d], lato = v ? (nn[0] * v[0] + nn[1] * v[1] > 0 ? -1 : 1) : 1;   // +n o -n verso il giardino
+      const n = [G.v(i, i), G.v(i + 1, i)], za = z[i], zb = z[i + 1], c0 = G.testa(i), c1 = G.testa(i + 1);
       if (t === 'siepe') {
-        const hh = (l.h || 1.8) + 0.25 * (H(a[0], a[1], 3) - 0.5);
-        scatola(P3, C3, a, b, za, zb, 0, hh, 0.9, 0, n, cSiepe);
+        // 09-12: cima irregolare punto per punto (prima tratto per tratto: gradini aperti fra un tratto e l'altro)
+        const hh = (q) => (l.h || 1.8) + 0.25 * (H(q[0], q[1], 3) - 0.5);
+        scatola(P3, C3, a, b, za, zb, 0, [hh(a), hh(b)], 0.9, 0, n, cSiepe, c0, c1);
       } else if (t === 'recinzione' || t === 'cancellata') {
-        scatola(P3, C3, a, b, za, zb, 0, 0.45, 0.25, 0, n, col.set('#c9c3b6'));
-        scatola(T3, TC, a, b, za, zb, 0.45, 1.5, 0.04, 0, n, col.set('#2c3136'));
+        scatola(P3, C3, a, b, za, zb, 0, 0.45, 0.25, 0, n, col.set('#c9c3b6'), c0, c1);
+        scatola(T3, TC, a, b, za, zb, 0.45, 1.5, 0.04, 0, n, col.set('#2c3136'), c0, c1);
       } else if (t === 'rete') {
-        scatola(P3, C3, a, b, za, zb, 0, 0.2, 0.2, 0, n, col.set('#bdb7aa'));
-        scatola(T3, TC, a, b, za, zb, 0.2, Math.max(1.2, l.h || 1.6), 0.03, 0, n, col.set('#4d6b4d'));
+        scatola(P3, C3, a, b, za, zb, 0, 0.2, 0.2, 0, n, col.set('#bdb7aa'), c0, c1);
+        scatola(T3, TC, a, b, za, zb, 0.2, Math.max(1.2, l.h || 1.6), 0.03, 0, n, col.set('#4d6b4d'), c0, c1);
       } else {                                          // muretto e altro
-        scatola(P3, C3, a, b, za, zb, 0, Math.min(2.2, l.h || 1.2), 0.25, 0, n, cMuro);
+        scatola(P3, C3, a, b, za, zb, 0, Math.min(2.2, l.h || 1.2), 0.25, 0, n, cMuro, c0, c1);
       }
-      if (conSiepe) scatola(P3, C3, a, b, za, zb, 0, hS, 0.8, 0.65 * lato, n, cSiepe);
+      if (conSiepe) scatola(P3, C3, a, b, za, zb, 0, hS, 0.8, 0.65 * lato, n, cSiepe, c0 || lato !== latoDi(i - 1), c1 || lato !== latoDi(i + 1));
     }
   }
   const g = new THREE.Group(); g.name = nome;

@@ -284,14 +284,24 @@ function pezziGradinata(el, terreno, P, nVis, rnd) {
 function pezziPrato(el, terreno, P, nVis, rnd, asse = null) {
   const R = el.punti, g = { ...DEFAULT.prato, ...el };
   if (g.recinto !== 'nessuno') {
-    const h = g.h_recinto, muro = C('#ecebe6'), ferro = C('#c3c8cd');
+    const h = g.h_recinto, muro = C('#ecebe6'), ferro = C('#c3c8cd'), nR = R.length;
+    // 09-12: giunti a quartabuono agli angoli dell'anello (prima ogni tratto era una scatola aperta: agli angoli si vedeva
+    // dentro il muretto); angolo troppo stretto → tratti separati, ciascuno con la sua testata
+    const nrm = (i) => { const p = R[i], q = R[(i + 1) % nR], dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; };
+    const giunto = (i) => { const a = nrm((i - 1 + nR) % nR), b = nrm(i), sx = a[0] + b[0], sy = a[1] + b[1], l = Math.hypot(sx, sy);
+      if (l < 1e-6) return null; const c = (sx * b[0] + sy * b[1]) / l; return 1 / c > 2.4 ? null : [sx / l / c, sy / l / c]; };
+    const GJ = R.map((_, i) => giunto(i));
     for (let i = 0; i < R.length; i++) {
       const p = R[i], q = R[(i + 1) % R.length], zp = terreno.z(p[0], p[1]), zq = terreno.z(q[0], q[1]);
       const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy); if (l < 0.05) continue;
       if (g.recinto === 'muretto') {                                    // muretto bianco da 20 cm (come nei parchi)
-        const nx = -dy / l * 0.1, ny = dx / l * 0.1;
-        for (const s of [1, -1]) P.quad([p[0] + nx * s, p[1] + ny * s, zp], [q[0] + nx * s, q[1] + ny * s, zq], [q[0] + nx * s, q[1] + ny * s, zq + h], [p[0] + nx * s, p[1] + ny * s, zp + h], muro);
-        P.quad([p[0] + nx, p[1] + ny, zp + h], [q[0] + nx, q[1] + ny, zq + h], [q[0] - nx, q[1] - ny, zq + h], [p[0] - nx, p[1] - ny, zp + h], muro);
+        const j = (i + 1) % nR, nn = nrm(i), m0 = GJ[i] || nn, m1 = GJ[j] || nn, w = 0.1;
+        const pa = [p[0] + m0[0] * w, p[1] + m0[1] * w], pb = [p[0] - m0[0] * w, p[1] - m0[1] * w], qa = [q[0] + m1[0] * w, q[1] + m1[1] * w], qb = [q[0] - m1[0] * w, q[1] - m1[1] * w];
+        P.quad([pa[0], pa[1], zp], [qa[0], qa[1], zq], [qa[0], qa[1], zq + h], [pa[0], pa[1], zp + h], muro);
+        P.quad([pb[0], pb[1], zp], [qb[0], qb[1], zq], [qb[0], qb[1], zq + h], [pb[0], pb[1], zp + h], muro);
+        P.quad([pa[0], pa[1], zp + h], [qa[0], qa[1], zq + h], [qb[0], qb[1], zq + h], [pb[0], pb[1], zp + h], muro);
+        if (!GJ[i]) P.quad([pb[0], pb[1], zp], [pa[0], pa[1], zp], [pa[0], pa[1], zp + h], [pb[0], pb[1], zp + h], muro);   // testate
+        if (!GJ[j]) P.quad([qa[0], qa[1], zq], [qb[0], qb[1], zq], [qb[0], qb[1], zq + h], [qa[0], qa[1], zq + h], muro);
       } else {                                                          // transenna da concerto: due correnti e i montanti
         for (const t of [0.25, h]) P.tubo([p[0], p[1], zp + t], [q[0], q[1], zq + t], 0.045, ferro);
         for (let s = 0; s < l; s += 2.2) { const u = s / l, x = p[0] + dx * u, y = p[1] + dy * u, z = zp + (zq - zp) * u; P.tubo([x, y, z], [x, y, z + h], 0.04, ferro); }

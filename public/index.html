@@ -39,7 +39,9 @@
       <div class="logo">CUBO<span>CORSE</span></div>
       <div class="mtop">
         <button id="bnovita" data-act="novita" class="link mnovita" title="Le novità di questa versione">Novità</button>
-        <button class="ico" data-act="record" aria-label="Record" title="Record, i tuoi giri e storico delle gare"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></button>
+        <button class="ico conbadge" id="btrofeo" data-act="record" aria-label="Record" title="Record, i tuoi giri e storico delle gare"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><i class="badge hidden" id="ntrofeo"></i></button>
+        <!-- 11-12: comunicazioni (record battuti) -->
+        <button class="ico conbadge" id="bcampana" data-act="comunicazioni" aria-label="Comunicazioni" title="Comunicazioni"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><i class="badge hidden" id="ncampana"></i></button>
         <button class="ico" data-act="mute" id="bmutemenu" aria-label="Audio" title="Audio sì / no (M)"></button><!-- 09-12: audio a un tocco dal menu -->
         <button class="ico" data-act="impostazioni" aria-label="Impostazioni" title="Impostazioni"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       </div>
@@ -101,6 +103,11 @@
         <div class="row solo-gara"><label>Danni</label><div class="seg" id="danni"></div></div>
       </div>
       <div class="fb"><button data-act="chiudiFoglio">Fatto</button><button class="go" data-act="via">VIA!</button></div>
+    </aside>
+    <aside class="foglio" data-f="comunicazioni">
+      <div class="ft"><h3>Comunicazioni</h3><button class="ico" data-act="chiudiFoglio" aria-label="Chiudi">✕</button></div>
+      <div class="fc"><div id="comlista" class="comlista"></div></div>
+      <div class="fb"><button id="comsvuota">Svuota</button><button data-act="chiudiFoglio">Chiudi</button></div>
     </aside>
     <aside class="foglio" data-f="atmosfera">
       <div class="ft"><h3>Atmosfera</h3><button class="ico" data-act="chiudiFoglio" aria-label="Chiudi">✕</button></div>

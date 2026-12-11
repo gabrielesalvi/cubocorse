@@ -3,7 +3,7 @@
   "short_name": "Cubo Corse",
   "description": "Corse GT nel browser: Monza 1:1 in voxel e i circuiti cittadini di Roncadelle.",
   "lang": "it",
-  "version": "1.2.0-f72086d",
+  "version": "1.2.1-9a37873",
   "start_url": "./?app=1",
   "scope": "./",
   "display": "fullscreen",

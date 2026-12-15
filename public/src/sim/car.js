@@ -117,6 +117,22 @@ export function setModelloGuida(k) {
   Object.assign(MODELLO, { k }, MODELLI_GUIDA[k]);
 }
 
+/**
+ * Frenata nel cerchio d'attrito (prova, revisione del codice): quanto della tenuta laterale resta mentre si frena, con
+ * u = quota di frenata (0-1, 1 = ABS a fondo). Vale per tutte le auto, giocatore e IA. Si sceglie con setFrenata (main.js:
+ * ?frenata=…), in prova finché Gabriele non decide: cambia i tempi sul giro, quindi le versioni delle piste.
+ *  - oggi:    la tenuta cala in linea, -18% davanti e -22% dietro a fondo: frenata e curva insieme ~1,3 volte l'aderenza;
+ *  - morbido: come la trazione (sotto), √(1 − 0,85·u²) con un minimo di 0,5: a fondo resta metà della tenuta;
+ *  - pieno:   il cerchio vero, √(1 − (0,98·u)²) con un minimo di 0,2: frenata e curva insieme non superano l'aderenza.
+ */
+export const FRENATE = {
+  oggi: { lato: (u) => [1 - u * 0.18, 1 - u * 0.22], quota: () => 1 },
+  morbido: { lato: (u) => { const f = Math.sqrt(Math.max(0.25, 1 - 0.85 * u * u)); return [f, f]; }, quota: (lat) => (lat <= 0.5 ? 1 : Math.sqrt((1 - lat * lat) / 0.85)) },
+  pieno: { lato: (u) => { const f = Math.sqrt(Math.max(0.04, 1 - 0.9604 * u * u)); return [f, f]; }, quota: (lat) => (lat <= 0.2 ? 1 : Math.sqrt(1 - lat * lat) / 0.98) },
+};
+export const FRENATA = { k: 'oggi', ...FRENATE.oggi };
+export function setFrenata(k) { if (!FRENATE[k]) k = 'oggi'; Object.assign(FRENATA, { k }, FRENATE[k]); }
+
 /** angolo di sterzo massimo (rad) in funzione della velocità */
 export function maxSteer(v) {
   return 0.6 / (1 + v / 28);
@@ -159,6 +175,7 @@ export class Car {
     this.wheelSpin = 0;
     this.slipF = 0; this.slipR = 0; this.skid = 0;
     this.surfaces = [SURF.ROAD, SURF.ROAD, SURF.ROAD, SURF.ROAD];
+    this.denti = [0, 0, 0, 0]; this.kerbHz = 0;
     this.onKerb = 0; this.offroad = 0;
     this.pitch = 0; this.roll = 0;
     this.ghost = 0; // secondi di "fantasma" dopo un reset (niente urti fra auto)
@@ -205,7 +222,9 @@ export class Car {
       const ad = Math.abs(dw), hw = p.w / 2;
       const E = dw >= 0 ? tr.R : tr.L;
       // libero (17-11-2026): giro libero su una mappa, la superficie si legge sotto la ruota (MappaLibera)
-      let type = tr.libero ? tr.superficieIn(this.x + ox, this.z + oz) : ad <= hw ? SURF.ROAD : ad <= hw + E.kerb[p.i] ? SURF.KERB : E.run[p.i];
+      let type = tr.libero ? tr.superficieIn(this.x + ox, this.z + oz) : ad <= hw ? SURF.ROAD : ad <= hw + E.kerb[p.i] ? SURF.KERB : E.verde && ad <= hw + E.kerb[p.i] + E.verde[p.i] ? SURF.RUNOFF : E.run[p.i];
+      // Spa (15-12): la corsia box vera è asfalto anche dove la via di fuga davanti è erba o ghiaia (sotto la ruota)
+      if ((type === SURF.GRASS || type === SURF.GRAVEL) && tr.pit?.percorso && tr.inCorsia(this.x + ox, this.z + oz)) type = SURF.RUNOFF;
       this.surfaces[k] = type;
       const ph = SURF_PHYS[type];
       let mu = ph.mu;
@@ -216,9 +235,12 @@ export class Car {
       if (k < 2) muF += mu / 2; else muR += mu / 2;
       drag += ph.drag / 4 + (rd >= 1 ? 1.6 : rd * 0.25); dragV += ph.dragV / 4;
       if (type === SURF.KERB) kerb++;
+      // 15-12 notte: dente del cordolo sotto la ruota (m; solo per carrozzeria, telecamera, vibrazione e audio)
+      this.denti[k] = type === SURF.KERB && !tr.libero ? 0.06 * tr.denteCordolo(p.s + ox * tr.tx[p.i] + oz * tr.tz[p.i]) : 0;
       if (type === SURF.GRASS || type === SURF.GRAVEL) off++;
     }
     this.onKerb = kerb; this.offroad = off;
+    this.kerbHz = kerb ? v / (tr._kerbDente || 1) : 0;   // denti al secondo sotto le ruote
 
     // ---- quota / salti
     const gy = tr.groundY(p);
@@ -371,7 +393,8 @@ export class Car {
     const useR = Math.min(1, Math.abs(Fx) / Math.max(capR, 1) + (sim && this.spin ? 0.25 : 0));
     FyR *= Math.sqrt(Math.max(0.25, 1 - useR * useR * 0.85));
     const useB = Math.min(1, Fb / Math.max(Fbmax, 1));
-    FyF *= 1 - useB * 0.18; FyR *= 1 - useB * 0.22;
+    const [kF, kR] = FRENATA.lato(useB);
+    FyF *= kF; FyR *= kR;
     this.slipF = Math.abs(aF); this.slipR = Math.abs(aR);
     this.skid = Math.max(0, Math.max(Math.abs(aF), Math.abs(aR)) - peak * 0.9) * v * 0.15 + (useB > 0.95 && v > 5 ? 0.3 : 0) + (useR > 0.98 && thr > 0.8 && v < 14 ? 0.25 : 0);
     if (inAir) { FyF = 0; FyR = 0; Fx = 0; Fb = 0; }

@@ -793,9 +793,12 @@ export class AudioEngine {
 
     // cordoli
     const kerb = clamp(num(p.onKerb, 0) / 4, 0, 1);
-    const kl = aTerra * Math.pow(kerb, 0.7) * clamp(speed / 12, 0, 1);
-    this._p(G.kOsc.frequency, 25 + 15 * clamp(speed / 60, 0, 1), 0.03);
-    this._p(G.kG.gain, 0.9 * kl, 0.02);
+    // 15-12 notte (Gabriele: «troppo basso, più veloce più alto»; poi «il doppio ad alta velocità»): base 0,25 + v/50, che
+    // da 54 km/h (15 m/s) a 200 km/h (55 m/s) raddoppia progressivamente: uguale a prima piano, doppio veloce
+    const kl = aTerra * Math.pow(kerb, 0.6) * clamp((0.25 + speed / 50) * (1 + clamp((speed - 15) / 40, 0, 1)), 0, 3.4);
+    // 15-12 notte: frequenza = denti al secondo sotto le ruote (p.kerbHz), fra 12 e 90 Hz
+    this._p(G.kOsc.frequency, p.kerbHz ? clamp(p.kerbHz, 12, 90) : 25 + 15 * clamp(speed / 60, 0, 1), 0.03);
+    this._p(G.kG.gain, 1.7 * kl, 0.02);
 
     // fuori pista
     const off = aTerra * clamp(num(p.offroad, 0) / 4, 0, 1) * clamp(speed / 20, 0, 1);
@@ -908,7 +911,7 @@ export class AudioEngine {
     // folla: ondate lente + picchi di entusiasmo
     a.onda = clamp(a.onda * 0.995 + (Math.random() - 0.5) * dt * 1.5, -1, 1);
     const smorza = (cockpit ? 0.6 : 1) * (1 - 0.85 * tunnel);
-    const fin = clamp(num(st.finale, 0), 0, 1), kF = 1 + 0.8 * fin;          // rev. 15: ultimo giro più forte
+    const fin = clamp(num(st.finale, 0), 0, 1);                                // ultimo giro: 0 → 1
     // rev. 15 quater: brusio più basso e a ondate (era un ronzio costante che copriva il resto), gli eventi sopra
     a.onda2 = clamp((a.onda2 || 0) * 0.99 + (Math.random() - 0.5) * dt * 3, -1, 1);
     const picco = clamp(num(st.picco, 0), 0, 1);                                // ultimo settore dell'ultimo giro
@@ -1250,6 +1253,17 @@ export class AudioEngine {
   pause(b) {
     this._paused = !!b;
     if (this._ctx && this._busLoop) this._applicaPausa();
+  }
+  /** pagina nascosta: contesto fermo (con la pausa normale le sorgenti restano accese a volume zero) */
+  sospendi() {
+    const c = this._ctx;
+    if (c && c.state === 'running') c.suspend().catch(() => {});
+  }
+  /** contesto di nuovo in moto, se la pagina si vede. Su iPhone dopo una chiamata o un'altra app il contesto resta
+   *  «interrupted» finché qualcuno non chiama resume(), meglio dentro un tocco */
+  riprendi() {
+    const c = this._ctx;
+    if (c && c.state !== 'running' && c.state !== 'closed' && globalThis.document?.visibilityState !== 'hidden') c.resume().catch(() => {});
   }
   _applicaPausa() {
     const pa = this._paused;

@@ -4,6 +4,24 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta in 
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## 1.3.0 — 15 dicembre 2026
+
+### Avversari
+- Sorpassano: prendono la scia sul dritto, escono di lato e lasciano spazio a chi è affiancato.
+- Più veloci a Porto Azzurro, Colline e Monza.
+- In griglia partono un po' mescolati, e fra i più forti e i più lenti c'è più distacco.
+- Chi è più bravo sbaglia meno; l'errore «largo» porta al massimo sul cordolo.
+
+### Correzioni
+- Un giro da record arriva alla classifica mondiale anche se premi «Rigioca» o torni al menu prima del nome.
+- Pausa automatica quando cambi app, scheda o finestra.
+- Classifica mondiale: se il server ha un guasto, la sessione aspetta e riparte da sola, senza doppioni.
+- Classifica mondiale più difficile da imbrogliare: i giri molto più veloci del record entrano dopo un controllo.
+
+### Piste
+- Spa-Francorchamps: pista nuova (v1).
+- Monza: cordoli come quelli veri, più stretti e solo dove ci sono, bianchi, rossi e verdi; fasce verdi dipinte.
+
 ## 1.2.1 — 11 dicembre 2026
 
 ### Comunicazioni

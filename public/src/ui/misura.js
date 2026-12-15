@@ -10,7 +10,7 @@ import { RegistroCali } from './cali.js';
 import * as UI from './ui.js';
 
 const CHIAVE = 'cubo-corse-misura';
-const PISTE = [['monza', ''], ['porto', ''], ['colline', ''], ['roncadelle', 'B'], ['roncadelle-nenni', 'B']];
+const PISTE = [['monza', ''], ['porto', ''], ['colline', ''], ['spa', ''], ['roncadelle', 'B'], ['roncadelle-nenni', 'B']];
 const SECONDI = +(new URLSearchParams(location.search).get('secondi')) || 30;   // ?secondi=5 per le prove
 const $id = (id) => document.getElementById(id);
 const attendi = (ms) => new Promise((r) => setTimeout(r, ms));

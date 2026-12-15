@@ -23,8 +23,11 @@ export const PROFILI_IA = {
     piccoCurvatura: false,   // velocità dal picco della curvatura su ±4 m invece che dalla media su ±6 m
     stretto: 1,              // aderenza utile nei tornanti sotto 17 m di raggio (1 = piena)
     salti: false,            // true: sulle creste niente limite di velocità per non staccarsi da terra (l'IA salta)
-    aderenza: 0.9,           // quota dell'aderenza usata nel profilo di velocità
-    accG: 0.75, accP: 0.8,   // accelerazione nel profilo: tetto in g e quota della potenza
+    // 15-12 (docs/ia-forza-piloti.html, «profilo più gas»): aderenza 0,9 → 0,95, accelerazione 0,75 g / 80% → 0,85 /
+    // 90%, gas 0,55 + 0,25 → 0,9 + 2 come sulle B di Roncadelle; l'anticipo della frenata resta 0,6 s (con anche quello
+    // corto, come sulle B, a Colline l'IA usciva di pista). Monza −4 s, Porto −1,5, Colline −2,7 al giro, stessi contatti
+    aderenza: 0.95,          // quota dell'aderenza usata nel profilo di velocità
+    accG: 0.85, accP: 0.9,   // accelerazione nel profilo: tetto in g e quota della potenza
     decel: 0.86,             // quota della frenata nel profilo
     // --- guida (ai.js)
     kP: 0,                   // correzione sull'errore laterale (1/s²)
@@ -35,7 +38,8 @@ export const PROFILI_IA = {
     rallentaFuori: false,    // fuori traiettoria (sorpasso) rallenta come se fosse dalla parte stretta
     erroreLargoLimitato: false, // l'errore «largo» non porta oltre la barriera
     anticipo: 0.6, anticipoMin: 10, anticipoTraffico: null, // la velocità obiettivo è il minimo nei prossimi anticipo·v metri
-    gas0: 0.55, gasK: 0.25,  // gas = gas0 + gasK·(differenza di velocità)
+    fionda: true,            // in attacco: scia fino a ~3 m fra i paraurti, poi di lato con lo slancio (ai.js, 15-12)
+    gas0: 0.9, gasK: 2,      // gas = gas0 + gasK·(differenza di velocità)
     freno: 1.2,              // soglia del freno (m/s sopra l'obiettivo)
     gasGraduato: false,      // sotto la soglia: gas 0,25 fisso (Cubo Corse) o graduato (Circuit Studio)
     frenoK: 0.22,            // freno = frenoK·(eccesso di velocità)
@@ -54,6 +58,9 @@ PROFILI_IA.cittadino = {
   salti: true,
   kP: 2, dOk: true, miraCorta: true, guardiaLimiti: false, guardiaSolidi: true, rallentaFuori: true, erroreLargoLimitato: true,
   freno: 0.5, gasGraduato: true, frenoK: 0.3,
+  // 15-12: i valori di prima del permanente, che qui si ereditavano: sulle A le strade strette non reggono di più
+  aderenza: 0.9, accG: 0.75, accP: 0.8, gas0: 0.55, gasK: 0.25,
+  fionda: false,           // strade strette con le barriere a ridosso: in scia a distanza, come prima
 };
 
 // Leve del 17-11 (ghost di Gabriele sulla Nenni B): anticipo corto (0,15 s, almeno 4 m) che torna a 0,6 s con un'auto
@@ -64,7 +71,18 @@ PROFILI_IA.cittadinoVeloce = {
   nome: 'Cittadino veloce (Roncadelle B, Nenni B)',
   cordolo: 1, margine: 1.3, stretto: 1, aderenza: 0.95, accG: 0.85, accP: 0.9,
   anticipo: 0.15, anticipoMin: 4, anticipoTraffico: { anticipo: 0.6, min: 10, dist: 40, perV: 0.8, lato: 3 },
-  gas0: 0.9, gasK: 2,
+  gas0: 0.9, gasK: 2, fionda: true,
+};
+
+// 15-12 notte (merge di Spa su main): il permanente più veloce del 15-12 a Spa mandava l'IA sui muri (barriere vere a
+// ridosso, pista di 9-10 m fra Fagnes e Stavelot): 6-13 urti sui muri e auto da rimettere in pista nelle gare di prova.
+// Con le guardie dei circuiti di Circuit Studio (corpi solidi, errore «largo» limitato, rallenta fuori traiettoria),
+// aderenza 0,92 e senza la fionda in scia: 0 urti sui muri su tre semi, giro 2:18,6-2:19,8
+PROFILI_IA.spa = {
+  ...PROFILI_IA.permanente,
+  nome: 'Spa-Francorchamps',
+  guardiaSolidi: true, erroreLargoLimitato: true, rallentaFuori: true,
+  aderenza: 0.92, fionda: false,
 };
 
 /** il profilo della pista (nome in track.profiloIA, o un oggetto già pronto) */

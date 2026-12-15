@@ -1,1 +1,1 @@
-cubo-corse 1.2.1 (9a37873)
+cubo-corse 1.3.0 (bfe07c6)

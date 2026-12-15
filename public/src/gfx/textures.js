@@ -75,12 +75,51 @@ export function pixelTexture(kind) {
     marciapiede: [[196, 188, 172], [182, 174, 158], [206, 198, 182], [170, 162, 148]],
     terra: [[120, 92, 64], [132, 102, 70], [110, 84, 58]],
     sabbia: [[220, 206, 170], [210, 196, 160], [228, 216, 184]],
+    // Spa (15-12): zone dipinte turchesi di La Source e del Bus Stop
+    turchese: [[92, 206, 182], [84, 196, 172], [100, 214, 190], [88, 200, 178]],
+    // Monza (15-12, ortofoto AGEA): asfalto dipinto di verde dietro i cordoli, ghiaia chiara quasi grigia
+    verde: [[58, 150, 98], [52, 140, 90], [64, 158, 104], [56, 146, 94]],
+    ghiaiaChiara: [[204, 196, 178], [192, 184, 166], [214, 206, 188], [184, 176, 158], [220, 212, 196]],
   }[kind];
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
       let col = P[Math.floor(r() * P.length)];
       if (kind === 'marciapiede' && (x % 8 === 0 || y % 8 === 0)) col = [150, 144, 132];
       g.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+      g.fillRect(x, y, 1, 1);
+    }
+  return tex(c, { nearest: true, aniso: 4 });
+}
+
+/** Spa (15-12): vernice delle vie di fuga a bande nero-giallo-rosse (colori del Belgio), bande lungo la pista: u = metri
+ *  dal cordolo verso l'esterno / 4,5 (tre bande da 1,5 m), v lungo la pista. Grana a pixel come le altre superfici. */
+export function stripeTexture() {
+  const N = 48;
+  const [c, g] = canvas(N, N);
+  const r = rnd(4711);
+  const bande = [[[236, 196, 30], [228, 188, 24]], [[204, 36, 40], [196, 30, 36]], [[46, 46, 48], [56, 56, 58]]];
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const B = bande[Math.floor((x / N) * 3)], col = B[Math.floor(r() * B.length)];
+      g.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+      g.fillRect(x, y, 1, 1);
+    }
+  return tex(c, { nearest: true, aniso: 4 });
+}
+
+/** cordoli (15-12 notte): grana della vernice a pixel (bianco sporco, si tinge col colore del blocco) e giunto scuro
+ *  all'inizio di ogni blocco. u = posizione nel blocco (0-1, giunto a u≈0), v = di traverso. */
+export function kerbTexture() {
+  const W = 32, H = 16;
+  const [c, g] = canvas(W, H);
+  const r = rnd(9157);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let v = 0.86 + r() * 0.14;
+      if (y === 0 || y === H - 1) v *= 0.9;                  // bordi un po' consumati
+      if (x === 0) v = 0.42; else if (x === 1) v *= 0.8;     // giunto fra i blocchi
+      const k = Math.round(v * 255);
+      g.fillStyle = `rgb(${k},${k},${k})`;
       g.fillRect(x, y, 1, 1);
     }
   return tex(c, { nearest: true, aniso: 4 });

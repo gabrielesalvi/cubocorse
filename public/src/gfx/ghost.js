@@ -4,7 +4,6 @@
 // non fa da avversario su quella nuova (potrebbe passare dove ora c'è un muro); quelli di prima della 1.0 valgono per la v1.
 // 21-11 sera (Gabriele): un ghost solo per pista, qualunque sia il comando (tastiera e controller competono insieme):
 // chiave v4; alla prima lettura vale il più veloce fra quelli salvati prima per tastiera e per controller (v3, v2, v1).
-import * as THREE from 'three';
 import { creaVisuale } from './auto.js';
 import { versionePista } from '../ui/versioni.js';
 import { CANALI, datiGhost } from '../sim/ghostdati.js';

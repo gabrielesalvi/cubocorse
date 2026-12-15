@@ -19,6 +19,11 @@ export const STRISCIATA = { k: 0.1, soglia: 0.5 };
 /** uscite (4 ruote oltre il cordolo, all'esterno) tollerate con solo un avviso, poi +5 s a ogni uscita */
 export const AVVISI_LIMITI = 5;
 
+/** griglia: quanto si mescola l'ordine di bravura (0 = in ordine; 1,5 = al massimo 2 posti lontano dal proprio, 2 = 3 posti) */
+export const GRIGLIA_SPARSA = 2;
+/** bravura: quanto perde ogni pilota rispetto a quello prima nella lista (Ballarin 1) */
+export const BRAVURA_PASSO = 0.009;
+
 export const PILOTI = [
   { nome: 'Nico Ballarin', num: 7 }, { nome: 'Sara Lucchesi', num: 11 }, { nome: 'Dario Velluti', num: 23 },
   { nome: 'Mia Castagna', num: 4 }, { nome: 'Ugo Pradella', num: 31 }, { nome: 'Elsa Viganò', num: 16 },
@@ -116,8 +121,14 @@ export class Race {
       pslot = opt.grid === 'pole' ? 0 : opt.grid === 'caso' ? Math.floor(this.rand() * n) : n - 1;
       if (typeof opt.grid === 'number') pslot = Math.max(0, Math.min(n - 1, opt.grid));
     }
-    // piloti IA: abilità decrescente dalla pole
-    const profiles = PILOTI.slice(0, n).map((p, k) => ({ ...p, skill: 1.0 - k * 0.0045 - this.rand() * 0.006, aggr: this.rand() }));
+    // piloti IA: abilità decrescente lungo la lista (Ballarin il più forte). 15-12: in griglia l'ordine di bravura mescolato
+    // un po' (sorteggio col seme della gara): ognuno parte al massimo GRIGLIA_SPARSA·2 − 1 posti lontano dal suo. Prima il più
+    // veloce partiva in pole e nessuno sorpassava; mescolata del tutto, un lento in pole faceva da tappo a tutta la gara
+    // 15-12: fra un pilota e il successivo 0,9% di ritmo (prima 0,45%): fra vicini 1 s al giro a Monza invece di 0,4,
+    // abbastanza perché chi è più veloce chiuda un sorpasso (docs/ia-forza-piloti.html §5). Il primo resta uguale
+    const profiles = PILOTI.slice(0, n).map((p, k) => ({ ...p, skill: 1.0 - k * BRAVURA_PASSO - this.rand() * 0.006, aggr: this.rand() }));
+    const posto = profiles.map((p, k) => [k + (this.rand() * 2 - 1) * GRIGLIA_SPARSA, p]).sort((a, b) => a[0] - b[0]);
+    posto.forEach(([, p], k) => { profiles[k] = p; });
     let ai = 0;
     const liveries = LIVREE.map((_, k) => k).filter((k) => k !== (opt.playerLivery ?? -1));
     for (let slot = 0; slot < n; slot++) {
@@ -259,7 +270,8 @@ export class Race {
       car.limitatore = false;
       if (car === this.player && tr.pit && tr.pit.limite && tr.inPit(car.proj)) {
         const E = tr.pit.E, i = car.proj.i;
-        if (E.isl0[i] > 0 || E.isl0[(i + 6) % tr.n] > 0 || E.isl0[(i - 6 + tr.n) % tr.n] > 0) {
+        // corsia vera (Spa): solo fra la linea d'entrata e quella d'uscita del limite, come da regolamento
+        if (tr.pit.percorso ? tr.inLimiteCorsia(car.proj) : E.isl0[i] > 0 || E.isl0[(i + 6) % tr.n] > 0 || E.isl0[(i - 6 + tr.n) % tr.n] > 0) {
           car.limitatore = true;
           // oltre il limite: gas tagliato e freno automatico (in arcade come nei giochi, fino al limite)
           if (car.speed > tr.pit.limite + 0.3) inp = { ...inp, throttle: 0, brake: Math.max(inp.brake, Math.min(1, (car.speed - tr.pit.limite) * 0.25)) };

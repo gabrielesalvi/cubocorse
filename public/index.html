@@ -2,6 +2,12 @@
 <html lang="it">
 <head>
   <meta charset="utf-8" />
+  <!-- Regola di sicurezza. Script solo dai file del gioco (la mappa degli import qui sotto è ammessa con la sua
+       impronta: se la cambi, tests/csp.mjs dice quella nuova); collegamenti solo alla classifica pubblica, ai server
+       finti dei test (.test) e al simulatore su questa macchina. Vedi src/ui/mondiale.js, ammesso().
+       Cloudflare Web Analytics: il sito pubblico aggiunge il suo script (cubocorse-sito/strumenti/importa.py), che si
+       carica da static.cloudflareinsights.com e manda le visite a cloudflareinsights.com. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Fr0fF0sjU47PxvRygowzV9fmZP537864zpBdG8tWPmc=' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://cubo-corse-classifica.gabrielesalvi.workers.dev https://cloudflareinsights.com https://*.test http://localhost:* http://127.0.0.1:* http://100.64.65.118:*; worker-src 'self' blob:; object-src 'none'; base-uri 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Cubo Corse</title>
   <!-- 22-11 (fase 2d): app sulla schermata Home (Android e iPhone) -->
@@ -219,7 +225,7 @@
     </div>
     <canvas id="minimap" width="240" height="240" class="bl"></canvas>
     <div class="br">
-      <div id="hlim" class="limitatore">PIT · LIMITATORE 60</div>
+      <div id="hlim" class="limitatore">PIT · LIMITATORE <span id="hlimv">60</span></div>
       <div class="rev"><i id="hrev"></i><em></em></div>
       <div id="hscia" class="scia"><span>SCIA</span><i><em></em></i></div>
       <div class="spd"><b id="hspd">0</b><small>km/h</small></div>

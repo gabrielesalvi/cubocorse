@@ -668,7 +668,7 @@ function pezzi(MD, spec, L, st) {
       G.push(colora(g, CARB));
       for (const s of [1, -1]) G.push(scatola(x - prof * 0.45, y + 0.05, s * w * kz * 0.98, prof * 0.9, 0.09, 0.015, CARB));
     } else if (tipo === 'canard') {
-      const [, x, y, z, lx, ly] = e;
+      const [, x, y, z, lx] = e;
       for (const s of [1, -1]) {
         const h = F.proietta(s > 0 ? 'latoD' : 'latoS', x - lx * 0.4, y); const zz = h ? Math.abs(h.p[2]) : z;
         G.push(scatola(x - lx * 0.4, y, s * (zz + 0.03), lx, 0.012, 0.07, CARB, 0.18, s * 0.25));
@@ -898,7 +898,7 @@ export class AutoLowPoly {
     // sul tetto il numero si legge dal lato: ruota attorno alla normale
     const g = G.length ? (() => {
       for (const x of G) x.deleteAttribute('uv');
-      const m = new THREE.BufferGeometry(); let n = 0; G.forEach((x) => { n += (x.index ? x.index.count : x.attributes.position.count); });
+      const m = new THREE.BufferGeometry();
       const p = [], nn = [], uv = [];
       for (const x of G) {
         const ni = x.toNonIndexed(), pp = ni.attributes.position, nr = ni.attributes.normal;
@@ -951,7 +951,12 @@ export class AutoLowPoly {
   update(car, dt) {
     this.group.position.set(car.x, car.y, car.z);
     this.group.rotation.set(0, -car.yaw, 0);
-    this.body.rotation.set(-(car.roll + (car.bankRoll || 0)), 0, car.pitch, 'XYZ');
+    // 15-12 notte: sui cordoli la carrozzeria segue i denti sotto le ruote (ant sx, ant dx, post sx, post dx): un po' su,
+    // beccheggio e rollio dalle differenze. Solo grafica: la fisica non vede i denti
+    const D = car.denti, dK = D ? (D[0] + D[1] + D[2] + D[3]) : 0;
+    const dRoll = D && dK ? ((D[1] + D[3]) - (D[0] + D[2])) / 2 / 1.64 : 0, dPitch = D && dK ? ((D[0] + D[1]) - (D[2] + D[3])) / 2 / 2.6 : 0;
+    this.body.position.y = (this._bodyY ??= this.body.position.y) + dK * 0.25;
+    this.body.rotation.set(-(car.roll + (car.bankRoll || 0)) + dRoll, 0, car.pitch + dPitch, 'XYZ');
     for (const w of this.wheels) {
       w.spin.rotation.z = -car.wheelSpin;
       w.pivot.rotation.y = w.front ? -(car.delta || 0) * 1.2 : 0;

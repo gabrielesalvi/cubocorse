@@ -44,11 +44,6 @@ const DIGITS = {
   9: ['111', '101', '111', '001', '111'],
 };
 
-const smooth = (a, b, x) => {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
 /** Costruisce la griglia voxel della carrozzeria. */
 export function buildCarGrid(bodyId, livery, number, pattern = 0) {
   const B = BODY[bodyId] || BODY.falco;
@@ -400,7 +395,12 @@ export class CarVisual {
     G.position.set(car.x, car.y, car.z);
     G.rotation.set(0, -car.yaw, 0);
     // assetto: beccheggio dalla pendenza + accelerazione, rollio dalla curva + inclinazione della strada
-    this.body.rotation.set(-(car.roll + (car.bankRoll || 0)), 0, car.pitch, 'XYZ');
+    // 15-12 notte: sui cordoli la carrozzeria segue i denti sotto le ruote (ant sx, ant dx, post sx, post dx): un po' su,
+    // beccheggio e rollio dalle differenze. Solo grafica: la fisica non vede i denti
+    const D = car.denti, dK = D ? (D[0] + D[1] + D[2] + D[3]) : 0;
+    const dRoll = D && dK ? ((D[1] + D[3]) - (D[0] + D[2])) / 2 / 1.64 : 0, dPitch = D && dK ? ((D[0] + D[1]) - (D[2] + D[3])) / 2 / 2.6 : 0;
+    this.body.position.y = (this._bodyY ??= this.body.position.y) + dK * 0.25;
+    this.body.rotation.set(-(car.roll + (car.bankRoll || 0)) + dRoll, 0, car.pitch + dPitch, 'XYZ');
     // ruote
     for (const w of this.wheels) {
       w.spin.rotation.z = -car.wheelSpin;

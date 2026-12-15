@@ -118,7 +118,7 @@ function* passiPista(dati, v = 'B', { profiloIA } = {}) {
   const rSx = new Uint8Array(n), rDx = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     if ((i & 127) === 127) yield;
-    for (const [lato, R, ed, kk, bb] of [[-1, rSx, bp.sinistra, kSx, barSx], [1, rDx, bp.destra, kDx, barDx]]) {
+    for (const [lato, R, ed, bb] of [[-1, rSx, bp.sinistra, barSx], [1, rDx, bp.destra, barDx]]) {
       // due punti nella fascia fra cordolo e barriera: vince il più "lento" (erba o ghiaia)
       const e = ed[i], b = bb[i], t1 = Math.min(b - 0.3, e + 0.8), t2 = Math.min(b - 0.3, e + 2.5);
       let r = SURF.RUNOFF;

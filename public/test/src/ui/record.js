@@ -212,8 +212,9 @@ export function chiediNome(el, titolo, nome = '') {
       chiudi(n);
     };
     controlla();          // anche il nome già scritto (l'ultimo usato) si controlla subito
-    // uscendo dai risultati senza OK il record si salva lo stesso (main.js); un nome vietato diventa «Pilota»
-    el._confermaNome = () => { const n = pulisciNome(inp.value) || 'pilota'; chiudi(vietatoSubito(n) ? 'pilota' : n); };
+    // uscendo dai risultati senza OK il record si salva lo stesso (main.js); un nome vietato diventa «Pilota».
+    // vuotoOk: casella vuota → '' (la classifica mondiale non crea un giocatore «pilota» che nessuno ha scelto)
+    el._confermaNome = (vuotoOk) => { const n = pulisciNome(inp.value), nessuno = vuotoOk ? '' : 'pilota'; chiudi(!n || vietatoSubito(n) ? nessuno : n); };
     inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); fine(); } };
     ok.onclick = fine;
     setTimeout(() => { inp.focus(); inp.select(); }, 50);

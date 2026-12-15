@@ -217,7 +217,8 @@ export class Pad {
         // cordolo: impulsi netti (pieno / spento) col passo dei blocchi bianchi e rossi, più fitti con la velocità ma al massimo
         // 7 al secondo: il browser aggiorna la vibrazione ogni ~60 ms, impulsi più fitti si impasterebbero in un ronzio.
         // A ogni cambio di fase l'effetto parte subito. Una ruota sul cordolo: 60%; due o più: pieno
-        this._fase = ((this._fase || 0) + dt * Math.min(7, 3.5 + v * 0.12)) % 1;
+        // 15-12 notte: col passo dei denti sotto le ruote (car.kerbHz), sempre al massimo 7 al secondo
+        this._fase = ((this._fase || 0) + dt * Math.min(7, car.kerbHz ? Math.max(3, car.kerbHz) : 3.5 + v * 0.12)) % 1;
         const su = this._fase < 0.5, n = car.onKerb >= 2 ? 1 : 0.6;
         if (su !== this._suPrima) { this._suPrima = su; this._rumbleT = 0; }
         if (su) metti(0.4, 0.9, n * G.cordoli);

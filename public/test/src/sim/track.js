@@ -78,6 +78,9 @@ export class Track {
       this.tx[i] = dx; this.tz[i] = dz;
       this.nx[i] = -dz; this.nz[i] = dx;
     }
+    // 15-12 notte (Spa, apice di La Source): normali date dalla pista (traversi veri fra bordo esterno e bordo interno):
+    // con la normale perpendicolare al centro un bordo interno così stretto faceva lo spigolo
+    if (def.normali) for (const [k, v] of Object.entries(def.normali)) { const i = +k; if (i >= 0 && i < n) { this.nx[i] = v[0]; this.nz[i] = v[1]; } }
     // pendenza longitudinale
     this.slope = new Float64Array(n);
     for (let i = 0; i < n; i++) {
@@ -98,6 +101,12 @@ export class Track {
     }
     this.kappa = smoothClosed(k, 3);
     this.startS = def.startS || 0;
+    // 15-12 notte: denti di traverso dei cordoli (solo grafica e sensazione, la fisica non li vede): blocco di colore lungo
+    // _kerbBlocco, diviso in denti da ~1,6 m; nella prima metà di ogni dente il cordolo è alto, nella seconda basso
+    this._kerbBlocco = def.cordoli?.striscia || 1.0;
+    // 15-12 notte (Gabriele: «troppo frequenti, prova lunghi il doppio»): dente = 2 × (blocco / round(blocco / 0,8));
+    // Spa 1,59 m (i mezzi denti da 0,79 m cadono ancora sui confini dei blocchi da 2,38 m), altrove 2 m
+    this._kerbDente = 2 * this._kerbBlocco / Math.max(1, Math.round(this._kerbBlocco / 0.8));
     this.settori = def.settori || null;   // 27-11: confini dei settori (s assoluto), dai pacchetti di Circuit Studio
     this._buildGrid();
     this.curve = (def.curve || []).map((c, k) => ({
@@ -144,11 +153,14 @@ export class Track {
         const k = i % n;
         pts.push([E.bx[k] + this.nx[k] * sg * R, E.bz[k] + this.nz[k] * sg * R, E.by[k]]);
       }
-      // tipo per tratti (il corpo ha un tipo solo): si spezza dove cambia il tipo di barriera
+      // tipo per tratti (il corpo ha un tipo solo): si spezza dove cambia il tipo di barriera; niente corpo dove la
+      // stazione è senza barriera (E.nobar, Spa: interno di La Source chiuso dai muri della corsia box)
+      const nb = E.nobar;
       let a = 0;
       for (let i = 1; i <= n; i++) {
-        if (i < n && E.bar[i] === E.bar[a]) continue;
-        solidi.push({ punti: pts.slice(a, i + 1), tipo: E.bar[a], r: R, capi: [false, false] });
+        const k = i % n, ka = a % n;
+        if (i < n && E.bar[i] === E.bar[a] && (!nb || nb[k] === nb[ka])) continue;
+        if (!nb || !nb[ka]) solidi.push({ punti: pts.slice(a, nb && nb[k] ? i : i + 1), tipo: E.bar[a], r: R, capi: nb ? [!!nb[(a - 1 + n) % n], !!nb[k]] : [false, false] });
         a = i;
       }
       // muretto della corsia box: tratti consecutivi con l'isola
@@ -164,10 +176,24 @@ export class Track {
         chiudi();
       }
     }
+    // corsia box vera (Spa): muretto box, TecPro, muri verso box e parcheggio
+    if (this.pit?.muri) for (const m of this.pit.muri)
+      solidi.push({ punti: m.punti, tipo: m.tipo === 'tecpro' ? BAR.TECPRO : BAR.WALL, r: m.spessore / 2, muretto: m.tipo === 'muretto box' });
     this._buildSolidi(solidi);
     for (const E of [this.R, this.L]) {
       E.netD = new Float64Array(n);
-      for (let i = 0; i < n; i++) E.netD[i] = this.w[i] / 2 + E.kerb[i] + 30;
+      // dove la stazione non ha barriera (Spa, dentro La Source) la rete di sicurezza va oltre la corsia box (≤ 45 m)
+      for (let i = 0; i < n; i++) E.netD[i] = this.w[i] / 2 + E.kerb[i] + (E.nobar && E.nobar[i] ? 60 : 30);
+    }
+    // corsia box vera: la rete di sicurezza non deve mai passare dentro la corsia (nel tornantino di La Source la
+    // corsia è a 25-45 m dalle stazioni su cui si proietta)
+    if (this.pit?.percorso) {
+      const q = {};
+      for (const p of this.pit.pts) {
+        this.project(p.x, p.z, -1, q);
+        const E = q.d >= 0 ? this.R : this.L, need = Math.abs(q.d) + 8;
+        for (let k = -4; k <= 4; k++) { const j = (q.i + k + n) % n; if (E.netD[j] < need) E.netD[j] = need; }
+      }
     }
   }
 
@@ -425,9 +451,8 @@ export class Track {
     this.L = mk(); this.R = mk();
     const kerbK = st === 'citta' ? 1 / 70 : 1 / 320;
     const kerbW = st === 'citta' ? 0.7 : 1.3;
-    const k1 = new Float64Array(n), k2 = new Float64Array(n);
     // kerb e larghezze di base
-    for (const [side, E, sign] of [['L', this.L, -1], ['R', this.R, 1]]) {
+    for (const [E, sign] of [[this.L, -1], [this.R, 1]]) {
       const runW = new Float64Array(n), gravel = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         const kap = this.kappa[i];
@@ -490,6 +515,22 @@ export class Track {
         }
       }
     }
+    // cordoli veri a tratti (Monza, dalla foto): solo dove ci sono, larghi quanto sono; fasce verdi dietro
+    const dentro = (s, da, a) => (da <= a ? s >= da && s <= a : s >= da || s <= a);
+    if (this.def.cordoli?.tratti) {
+      this.L.kerb.fill(0); this.R.kerb.fill(0);
+      for (const [lato, da, a, w] of this.def.cordoli.tratti) {
+        const E = lato === 'L' ? this.L : this.R;
+        for (let i = 0; i < n; i++) if (dentro(i * this.step, da, a)) E.kerb[i] = w;
+      }
+    }
+    if (this.def.verde) {
+      this.L.verde = new Float64Array(n); this.R.verde = new Float64Array(n);
+      for (const [lato, da, a, w] of this.def.verde) {
+        const E = lato === 'L' ? this.L : this.R;
+        for (let i = 0; i < n; i++) if (dentro(i * this.step, da, a)) E.verde[i] = w;
+      }
+    }
     // distanza della barriera e limite dovuto ad altri tratti vicini della pista
     for (const [E, sign] of [[this.L, -1], [this.R, 1]]) {
       for (let i = 0; i < n; i++) {
@@ -518,6 +559,7 @@ export class Track {
         const free = E.barD[i] - 0.6 - this.w[i] / 2;
         if (E.kerb[i] > free) E.kerb[i] = Math.max(0, free);
         E.runW[i] = Math.max(0, Math.min(E.runW[i], free - E.kerb[i]));
+        if (E.verde) E.verde[i] = Math.min(E.verde[i], E.runW[i]);
       }
     }
   }
@@ -547,6 +589,7 @@ export class Track {
         X[i] = this.px[i] + this.nx[i] * sg * d;
         Z[i] = this.pz[i] + this.nz[i] * sg * d;
         Y[i] = this.py[i] + sg * Math.min(d, this.w[i] / 2) * Math.tan(this.bank[i]);
+        if (E.pendF) Y[i] += Math.max(0, d - this.w[i] / 2 - E.kerb[i]) * E.pendF[i];   // barriera alla quota della via di fuga
       }
       const M = Math.round(90 / this.step); // un cappio è lungo al più ~90 m di pista
       for (let pass = 0; pass < 4; pass++) {
@@ -659,6 +702,10 @@ export class Track {
       const E = { kerb: new Float64Array(n), run: new Uint8Array(n), runW: new Float64Array(n), bar: new Uint8Array(n), barD: new Float64Array(n) };
       for (let i = 0; i < n; i++) {
         E.kerb[i] = S.kerb[i]; E.run[i] = S.run[i]; E.bar[i] = S.bar[i]; E.barD[i] = S.barD[i];
+        if (S.paint) (E.paint || (E.paint = new Uint8Array(n)))[i] = S.paint[i];
+        if (S.nobar) (E.nobar || (E.nobar = new Uint8Array(n)))[i] = S.nobar[i];
+        if (S.pendF) (E.pendF || (E.pendF = new Float64Array(n)))[i] = S.pendF[i];
+        if (S.fascia) { (E.verde || (E.verde = new Float64Array(n)))[i] = S.fascia[i]; E.verdeK = 'fuga'; }
         E.runW[i] = Math.max(0, S.barD[i] - 0.6 - this.w[i] / 2 - S.kerb[i]);
       }
       // corsia box dal pacchetto: centro corsia e muretto (isola) per campione
@@ -675,6 +722,7 @@ export class Track {
   _buildPit() {
     const P = this.def.pit;
     if (!P) { if (!this.pit) this.pit = null; return; }
+    if (P.percorso) { this._buildPitPercorso(P); return; }
     const n = this.n, E = P.lato === 'L' ? this.L : this.R;
     const len = P.da <= P.a ? P.a - P.da : this.length - P.da + P.a;
     E.pitC = new Float64Array(n); E.isl0 = new Float64Array(n); E.isl1 = new Float64Array(n);
@@ -699,9 +747,156 @@ export class Track {
     this.pit = { ...P, E, len };
   }
 
+  /**
+   * Spa (15-12): corsia box con la sua geometria vera (def.pit.percorso = { punti [[x,y,z]…], sx, dx, muri, … }), che
+   * non è uno scostamento dal centro pista: a La Source fa un tornantino suo dentro quello della pista. Quote dei punti
+   * riprese dalla pista (stesse della fisica), muri come corpi solidi in più, indice a griglia dei segmenti per inPit.
+   * E.pitC/isl0/isl1 restano a zero (il disegno e il limitatore guardano percorso).
+   */
+  _buildPitPercorso(P) {
+    const C = P.percorso, E = P.lato === 'L' ? this.L : this.R, n = this.n;
+    E.pitC = new Float64Array(n); E.isl0 = new Float64Array(n); E.isl1 = new Float64Array(n);
+    // 15-12 sera: quote VERE della corsia (LiDAR lungo la sua linea, spa.json corsia.punti), non quelle della pista
+    // prolungate di lato (sbagliavano fino a 1,8 m: corsia più bassa fuori dal Bus Stop, più alta verso La Source)
+    // 15-12 notte: con la pendenza laterale misurata (C.pend, >0 = sale verso destra): quota = y + lat · pend
+    const pts = C.punti.map(([x, y, z], k) => ({ x, z, y, pend: C.pend ? C.pend[k] : 0 }));
+    const segs = [];
+    let len = 0;
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const a = pts[k], b = pts[k + 1], l = Math.hypot(b.x - a.x, b.z - a.z);
+      segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, ay: a.y, by: b.y, pa: a.pend, pb: b.pend, l, u: len, sx: Math.max(C.sx[k], C.sx[k + 1]), dx: Math.max(C.dx[k], C.dx[k + 1]) });
+      len += l;
+    }
+    const G = 10, grid = new Map();
+    segs.forEach((g, k) => {
+      const r = Math.max(g.sx, g.dx) + 1;
+      for (let gz = Math.floor((Math.min(g.az, g.bz) - r) / G); gz <= Math.floor((Math.max(g.az, g.bz) + r) / G); gz++)
+        for (let gx = Math.floor((Math.min(g.ax, g.bx) - r) / G); gx <= Math.floor((Math.max(g.ax, g.bx) + r) / G); gx++) {
+          const key = gz * 100003 + gx;
+          let a = grid.get(key); if (!a) grid.set(key, (a = [])); a.push(k);
+        }
+    });
+    const muri = (C.muri || []).map((m) => ({ ...m, punti: m.punti.map(([x, y, z]) => [x, z, y]) }));
+    this.pit = { ...P, E, len, percorso: true, pts, segs, grid, G, muri, limite: (C.limite_kmh || 60) / 3.6 };
+    // raccordo fra pista e corsia: per ogni stazione del lato della corsia, distanza lungo la normale del bordo della
+    // corsia verso la pista (linea - sx) e la sua quota. Fra bordo pista (+ cordolo) e lì la quota va dritta dall'una
+    // all'altra; oltre, nella corsia, quella della corsia (groundY)
+    E.pitIn = new Float64Array(n); E.pitY = new Float64Array(n);
+    const bordo = pts.map((p, k) => {
+      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+      return { x: p.x + (dz / l) * C.sx[k], z: p.z - (dx / l) * C.sx[k], y: p.y - C.sx[k] * p.pend, muro: C.muro_sx ? C.muro_sx[k] : 0 };   // a sinistra della linea
+    });
+    // 15-12 notte: anche il bordo destro. Nel triangolo turchese dopo La Source il raggio della pista entra nella corsia
+    // dal suo lato destro (il tornantino gira lì): col solo bordo sinistro la via di fuga turchese attraversava la corsia
+    const bordoD = pts.map((p, k) => {
+      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+      return { x: p.x - (dz / l) * C.dx[k], z: p.z + (dx / l) * C.dx[k], y: p.y + C.dx[k] * p.pend, muro: 0 };
+    });
+    E.pitMuro = new Uint8Array(n);
+    const sg = P.lato === 'L' ? -1 : 1, vicine = new Set();
+    for (const p of pts) for (const i of this.near(p.x, p.z, 70)) vicine.add(i);
+    for (const i of vicine) {
+      const ox = this.px[i], oz = this.pz[i], dx = this.nx[i] * sg, dz = this.nz[i] * sg;
+      let tB = Infinity, yB = 0, mB = 0;
+      // (e i bordi dei piazzali: dove il raggio non trova la corsia ma entra nel parcheggio dell'isola di La Source)
+      const piaz = (C.piazzali || []).map((Z) => [...Z.punti, Z.punti[0]].map(([x, y, z]) => ({ x, z, y, muro: 0 })));
+      for (const L of [bordo, bordoD, ...piaz]) for (let k = 0; k + 1 < L.length; k++) {
+        if (L !== bordo && L !== bordoD && E.barD[i] < 20) break;   // il piazzale conta solo dove la via di fuga è lunga (dietro il muro no)
+        const a = L[k], b = L[k + 1], ex = b.x - a.x, ez = b.z - a.z, den = dx * ez - dz * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const t = ((a.x - ox) * ez - (a.z - oz) * ex) / den, u = ((a.x - ox) * dz - (a.z - oz) * dx) / den;
+        // (15-12 notte: anche attaccata al bordo pista, com'è all'uscita dopo La Source dove la separa solo la riga)
+        if (u < 0 || u > 1 || t <= this.w[i] / 2 - 0.5 || t > 60 || t >= tB) continue;
+        tB = t; yB = a.y + (b.y - a.y) * u; mB = a.muro && b.muro;
+      }
+      if (tB < Infinity) { E.pitIn[i] = tB; E.pitY[i] = yB; E.pitMuro[i] = mB ? 1 : 0; }
+    }
+    // stazioni con la via di fuga lunga il cui raggio passa fra la punta della corsia e il piazzale senza toccarli
+    // (triangolo turchese): prendono il bordo della vicina più prossima che li tocca, sennò la via di fuga attraversa tutto
+    for (const i of vicine) {
+      if (E.pitIn[i] > 0 || E.barD[i] < 20) continue;
+      for (let k = 1; k <= 3; k++) {
+        const j = [(i + k) % n, (i - k + n) % n].find((q) => E.pitIn[q] > 0);
+        if (j !== undefined) { E.pitIn[i] = E.pitIn[j]; E.pitY[i] = E.pitY[j]; break; }
+      }
+    }
+  }
+
+  /** punto del mondo di una proiezione: quello vero se la proiezione viene da project(), sennò ricostruito da (s, d) */
+  _puntoVero(p) {
+    if (p.wx !== undefined) return [p.wx, p.wz];
+    const i = p.i, j = (i + 1) % this.n, t = p.t || 0;
+    const nx = this.nx[i] + (this.nx[j] - this.nx[i]) * t, nz = this.nz[i] + (this.nz[j] - this.nz[i]) * t;
+    return [this.px[i] + (this.px[j] - this.px[i]) * t + nx * p.d, this.pz[i] + (this.pz[j] - this.pz[i]) * t + nz * p.d];
+  }
+
+  /** metri lungo la corsia box vera in (x, z) (dal distacco dalla pista), o NaN se il punto non è in corsia */
+  uCorsia(x, z) {
+    const P = this.pit;
+    const l = P.grid.get(Math.floor(z / P.G) * 100003 + Math.floor(x / P.G));
+    if (!l) return NaN;
+    let best = NaN, bl = Infinity;
+    for (const k of l) {
+      const g = P.segs[k], ex = g.bx - g.ax, ez = g.bz - g.az;
+      const t = ((x - g.ax) * ex + (z - g.az) * ez) / (g.l * g.l);
+      if (t < -0.05 || t > 1.05) continue;
+      const lat = ((x - g.ax) * -ez + (z - g.az) * ex) / g.l;
+      if (lat < -g.sx - 0.3 || lat > g.dx + 0.3) continue;
+      if (Math.abs(lat) < bl) { bl = Math.abs(lat); best = g.u + Math.max(0, Math.min(1, t)) * g.l; }
+    }
+    return best;
+  }
+  /** la proiezione p è fra la linea d'entrata e quella d'uscita del limite di velocità (corsia vera)? */
+  inLimiteCorsia(p) {
+    if (!this.pit?.percorso || !this.inPit(p)) return false;
+    const C = this.def.pit.percorso, [x, z] = this._puntoVero(p);
+    const u = this.uCorsia(x, z);
+    return u >= (C.limite_da ?? 0) && u <= (C.limite_a ?? Infinity);
+  }
+
+  /** quota della corsia box vera in (x, z), o NaN se il punto non è in corsia */
+  quotaCorsia(x, z) {
+    const P = this.pit;
+    const l = P.grid.get(Math.floor(z / P.G) * 100003 + Math.floor(x / P.G));
+    if (!l) return NaN;
+    let best = NaN, bl = Infinity;
+    for (const k of l) {
+      const g = P.segs[k], ex = g.bx - g.ax, ez = g.bz - g.az;
+      const t = ((x - g.ax) * ex + (z - g.az) * ez) / (g.l * g.l);
+      if (t < -0.05 || t > 1.05) continue;
+      const lat = ((x - g.ax) * -ez + (z - g.az) * ex) / g.l;
+      if (lat < -g.sx - 0.3 || lat > g.dx + 0.3) continue;
+      const tc = Math.max(0, Math.min(1, t)), a = Math.abs(lat);
+      if (a < bl) { bl = a; best = g.ay + (g.by - g.ay) * tc + lat * (g.pa + (g.pb - g.pa) * tc); }
+    }
+    return best;
+  }
+
+  /** (x, z) è dentro la corsia box (percorso)? Fra la linea a sinistra (sx) e a destra (dx) di un segmento vicino */
+  inCorsia(x, z) {
+    const P = this.pit;
+    const l = P.grid.get(Math.floor(z / P.G) * 100003 + Math.floor(x / P.G));
+    if (!l) return false;
+    for (const k of l) {
+      const g = P.segs[k], ex = g.bx - g.ax, ez = g.bz - g.az;
+      const t = ((x - g.ax) * ex + (z - g.az) * ez) / (g.l * g.l);
+      if (t < -0.05 || t > 1.05) continue;
+      const lat = ((x - g.ax) * -ez + (z - g.az) * ex) / g.l;   // > 0 = a destra della linea
+      if (lat >= -g.sx - 0.3 && lat <= g.dx + 0.3) return true;
+    }
+    return false;
+  }
+
   /** la proiezione p cade nella corsia box (oltre il muretto o nei raccordi)? */
   inPit(p) {
     if (!this.pit) return false;
+    if (this.pit.percorso) {
+      if (Math.abs(p.d) <= p.w / 2 + 0.5) return false;          // sulla pista (anche dove la corsia confluisce)
+      const [x, z] = this._puntoVero(p);
+      return this.inCorsia(x, z);
+    }
     const E = this.pit.E;
     if ((p.d >= 0 ? this.R : this.L) !== E || !E.pitC[p.i]) return false;
     return Math.abs(p.d) > this.w[p.i] / 2 + E.kerb[p.i] + 0.5;
@@ -729,6 +924,9 @@ export class Track {
         const d = (this.px[i] - x) ** 2 + (this.pz[i] - z) ** 2;
         if (d < bd) { bd = d; best = i; }
       }
+      // lontano dal centro (Spa: corsia box vera nel tornantino di La Source, dove si passa da un ramo all'altro senza
+      // seguire la pista) → la stazione più vicina su tutto il giro
+      if (bd > 22 * 22 && this.pit?.percorso) best = this.nearest(x, z).i;
     }
     // segmento giusto: best o best-1
     let i = best;
@@ -746,6 +944,7 @@ export class Track {
     const cx = this.px[i] + (this.px[j] - this.px[i]) * t;
     const cz = this.pz[i] + (this.pz[j] - this.pz[i]) * t;
     out.i = i; out.t = t;
+    out.wx = x; out.wz = z;   // 15-12 notte: il punto vero (le funzioni della corsia box non lo ricostruiscono da s, d)
     out.s = (i + t) * this.step;
     out.d = (x - cx) * nx + (z - cz) * nz;
     out.cy = this.py[i] + (this.py[j] - this.py[i]) * t;
@@ -763,9 +962,28 @@ export class Track {
     if (ad > hw) {
       const kw = E.kerb[p.i];
       if (ad <= hw + kw) y += 0.05 * Math.min(1, (ad - hw) / 0.3); // cordolo rialzato
-      else y -= 0.04;
+      else {
+        y -= 0.04;
+        // 15-12 notte: la via di fuga sale o scende come quella vera (Spa, LiDAR), dal bordo del cordolo in fuori
+        if (E.pendF) y += (ad - hw - kw) * E.pendF[p.i];
+        // Spa: corsia box con le sue quote, raccordo dritto fra bordo pista e corsia
+        if (E.pitIn && this.pit?.percorso) {
+          const [x, z] = this._puntoVero(p), i = p.i;
+          const yc = this.quotaCorsia(x, z);
+          if (!Number.isNaN(yc)) return yc;
+          const pin = E.pitIn[i];
+          // dove fra pista e corsia c'è un muro (muretto box, TecPro) la striscia resta alla quota della pista e il muro
+          // fa da muro di contenimento; dove è aperta (ingresso, tornantino, uscita) si raccorda dritta
+          if (pin > 0 && ad < pin && !E.pitMuro[i]) { const e = hw + kw; y += ((ad - e) / Math.max(0.5, pin - e)) * (E.pitY[i] - y); }
+        }
+      }
     }
     return y;
+  }
+  /** dente del cordolo in s: 1 = alto, 0,35 = basso (fra un dente e l'altro). Solo grafica e sensazione. */
+  denteCordolo(s) {
+    const f = this.wrapS(s) / this._kerbDente;
+    return f - Math.floor(f) < 0.5 ? 1 : 0.35;
   }
   /** tipo di superficie e distanza della barriera dal lato in cui si trova d */
   surface(p) {
@@ -775,7 +993,10 @@ export class Track {
     let type;
     if (ad <= hw) type = SURF.ROAD;
     else if (ad <= hw + E.kerb[i]) type = SURF.KERB;
+    else if (E.verde && ad <= hw + E.kerb[i] + E.verde[i]) type = SURF.RUNOFF;   // asfalto dipinto (Monza)
     else type = E.run[i];
+    // Spa: la corsia box vera è asfalto anche dove davanti c'è l'erba (striscia fra pista e muretto box)
+    if (type !== SURF.RUNOFF && type > SURF.KERB && this.pit?.percorso && this.inPit(p)) type = SURF.RUNOFF;
     return type;
   }
   /** distanza della faccia della barriera dal centro, nel punto proiettato p (fase 0: per la grafica e le prove; la
@@ -786,7 +1007,13 @@ export class Track {
   }
   barrier(p, side) {
     const E = side > 0 ? this.R : this.L;
-    if (E.netD) return E.netD[p.i] + (E.netD[(p.i + 1) % this.n] - E.netD[p.i]) * p.t;   // barriere vere: qui solo la rete di sicurezza
+    if (E.netD) {   // barriere vere: qui solo la rete di sicurezza
+      const net = E.netD[p.i] + (E.netD[(p.i + 1) % this.n] - E.netD[p.i]) * p.t;
+      // Spa: nella corsia box vera la rete non c'è (nel tornantino di La Source la proiezione può restare sul ramo
+      // d'arrivo, a 40 m e più); la chiudono i suoi muri
+      if (this.pit?.percorso && side * p.d > net - 6 && this.inPit(p)) return 1e9;
+      return net;
+    }
     const j = (p.i + 1) % this.n;
     return E.barD[p.i] + (E.barD[j] - E.barD[p.i]) * p.t;
   }

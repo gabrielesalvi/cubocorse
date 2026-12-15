@@ -3,7 +3,7 @@
 // (mondi/pacchetto.js): main.js non sa quale dei due sta disegnando.
 import * as THREE from 'three';
 import { Track } from '../sim/track.js';
-import { PORTO, COLLINE, monzaDef } from '../sim/tracks.js';
+import { PORTO, COLLINE, monzaDef, spaDef } from '../sim/tracks.js';
 import { materialiLeggeri, usaMaterialiLeggeri } from '../gfx/voxel.js';
 import { Renderer, QUALITA, FILTRI_NOMI, gpuName, gpuKind } from '../gfx/renderer.js';
 import { Environment, Headlights, ORE, METEO } from '../gfx/env.js';
@@ -13,7 +13,7 @@ import { buildScenery } from '../gfx/scenery.js';
 import { creaVisuale } from '../gfx/auto.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
-export const PISTE_VOXEL = ['porto', 'colline', 'monza'];
+export const PISTE_VOXEL = ['porto', 'colline', 'monza', 'spa'];
 
 function autoQuality() {
   if (document.body.classList.contains('tocco')) return 'telefono';      // 22-11 (fase 2c): sul telefono la sua qualità
@@ -23,10 +23,10 @@ function autoQuality() {
   } catch { return 'medio'; }
 }
 
-/** le tre piste di Cubo Corse (anche per il menu del mondo dei pacchetti): { lista, defs, tracks } */
+/** le piste di Cubo Corse (11-12: anche Spa; anche per il menu del mondo dei pacchetti): { lista, defs, tracks } */
 export async function elencoVoxel() {
-  const json = await (await fetch('data/monza.json')).json();
-  const defs = { porto: PORTO, colline: COLLINE, monza: monzaDef(json) }, tracks = {};
+  const [json, spa] = await Promise.all(['data/monza.json', 'data/spa.json'].map(async (u) => (await fetch(u)).json()));
+  const defs = { porto: PORTO, colline: COLLINE, monza: monzaDef(json), spa: spaDef(spa) }, tracks = {};
   const lista = PISTE_VOXEL.map((id) => {
     const t = (tracks[id] = new Track(defs[id])), outline = [];
     for (let i = 0; i < t.n; i += 6) outline.push([t.px[i], t.pz[i]]);
@@ -50,7 +50,10 @@ export class MondoVoxel {
     materialiLeggeri(!!this.renderer.q.diretto);
     this.r = this.renderer.r;
     this.leggero = !!this.renderer.q.diretto;
-    this.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.08, 9000);
+    // 15-12 notte: ?near=<m> per provare il piano vicino della telecamera (solidi che sembrano trasparenti da lontano:
+    // con 0,08 m e il piano lontano a ~10 km la profondità a 24 bit distingue ~12 cm a 400 m e ~0,5 m a 800 m)
+    const QN = +new URLSearchParams(globalThis.location?.search || '').get('near');
+    this.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, QN > 0 ? QN : 0.08, 9000);
     this._resize = () => this.renderer.resize();
     addEventListener('resize', this._resize);
     this.gpu = this.renderer.gpu;

@@ -82,7 +82,6 @@ export class Crowd {
     if (!geo.attributes.part) geo.setAttribute('part', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(1), 1));
     const rnd = mulberry(seats.length * 31 + 1);
     const chosen = seats.filter(() => rnd() < density * 0.92);
-    const n = chosen.length;
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
     mat.onBeforeCompile = (sh) => this._patch(sh);
     const o = new THREE.Object3D(), c = new THREE.Color();

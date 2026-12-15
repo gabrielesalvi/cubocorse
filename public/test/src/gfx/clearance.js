@@ -72,7 +72,9 @@ export class Clearance {
     const tr = this.tr, E = p.d >= 0 ? tr.R : tr.L, side = p.d >= 0 ? 1 : -1;
     const hw = p.w / 2, ad = Math.abs(p.d);
     if (ad <= hw + E.kerb[p.i]) return tr.groundY(p) + 0.06;
+    if (E.pitIn && tr.pit?.percorso) return tr.groundY(p) + 0.02;   // Spa: corsia box e raccordo con le loro quote
     const yEdge = p.cy + side * hw * Math.tan(p.bank);
+    if (E.pendF) return yEdge - 0.06 + (ad - hw - E.kerb[p.i]) * E.pendF[p.i];   // Spa: pendenza vera della via di fuga (-6 cm: la ghiaia)
     return yEdge - 0.02 - (ad - hw) * 0.004;
   }
 

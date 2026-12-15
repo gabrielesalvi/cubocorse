@@ -308,7 +308,7 @@ export class Headlights {
     beamGeo.translate(13, 0, 0);
     const beamMat = new THREE.MeshBasicMaterial({ map: beamTexture(), color: 0xfff1d8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.22, polygonOffset: true, polygonOffsetFactor: -6 });
     beamMat.map.rotation = 0;
-    for (const c of cars) {
+    for (let k = 0; k < cars.length; k++) {                // un fascio per auto
       const m = new THREE.Mesh(beamGeo, beamMat);
       m.visible = false;
       scene.add(m);

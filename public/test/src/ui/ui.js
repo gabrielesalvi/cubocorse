@@ -242,7 +242,6 @@ export function buildMenu(settings, tracks, cb, mondi) {
   seg('telGas', [[false, 'No'], [true, 'Sì']], 'telGas');
   seg('telFreno', [[false, 'No'], [true, 'Sì']], 'telFreno');
   seg('telSens', [[15, 'Pronta', 'Sterzo pieno a 15° di inclinazione'], [22, 'Media', 'Sterzo pieno a 22°'], [32, 'Dolce', 'Sterzo pieno a 32°']], 'telSens');
-  const onOff = [[false, 'No'], [true, 'Sì']];
   seg('linea', [[false, 'Nascosta'], [true, 'Visibile']], 'linea');
   seg('lineaColori', [['dinamici', 'Dinamici', 'Il rosso arriva dove devi frenare tu, alla velocità di adesso: più forte arrivi, prima frena'], ['fissi', 'Fissi', 'Gli stessi colori a ogni giro, dalla velocità della traiettoria ideale']], 'lineaColori');
   seg('audio', [[false, 'Acceso'], [true, 'Spento']], 'muto');
@@ -446,7 +445,11 @@ export class HUD {
     if (vu !== this._invU) { this._invU = vu; e.last.classList.toggle('nonvalido', vu); e.last.title = vu ? 'giro non valido' : ''; }
     // limitatore in corsia box (piste di Circuit Studio con pit.limite)
     const lim = !!player.limitatore;
-    if (lim !== this._lim) { this._lim = lim; $('hlim').classList.toggle('on', lim); }
+    if (lim !== this._lim) {
+      this._lim = lim; $('hlim').classList.toggle('on', lim);
+      // il limite della pista (Spa 80 come in F1, Circuit Studio 60)
+      const v = race.track?.pit?.limite; if (lim && v) $('hlimv').textContent = Math.round(v * 3.6);
+    }
     // time trial: distacco dal ghost allo stesso punto della pista
     const dg = race.timeTrial ? race.deltaGhost : null;
     if ((dg != null) !== this._dOn) { this._dOn = dg != null; $('hdeltarow').classList.toggle('hidden', !this._dOn); }

@@ -3,7 +3,7 @@ import { cediSeServe } from '../cedi.js';
 import * as THREE from 'three';
 import { meshGrid, voxelMaterials, MAT, VoxelGrid } from './voxel.js';
 import { Crowd } from './crowd.js';
-import { fbm } from './trackmesh.js';
+import { fbm, facceInSu } from './trackmesh.js';
 import { unisciGruppi } from './lontana.js';
 
 function mulberry(a) {
@@ -324,13 +324,14 @@ export async function buildScenery(track, world, q, progress = () => {}) {
   };
 
   // ---------------------------------------------------------- tribune + pubblico
-  const addStand = (x, z, yaw, len, rows, batch, y0 = null) => {
+  const addStand = (x, z, yaw, len, rows, batch, y0 = null, fissa = false) => {
     const st = P.tribuna(rnd, { lunghezza: len, file: rows });
     const Hs = (x, z) => (y0 ?? H(x, z));   // 11-12: quota fissa per le tribune sul mare (H lì è il fondale, -7 m)
     // se ingombra la pista (curva, via di fuga larga, altro tratto vicino) la allontano a passi di 3 m
+    // (15-12: «fissa» = tribuna vera di Spa sulla sua impronta: resta dov'è)
     const ax = Math.sin(yaw), az = Math.cos(yaw); // dal fronte verso il retro, cioè via dalla pista
-    let ok = false;
-    for (let k = 0; k < 14; k++) {
+    let ok = fissa;
+    for (let k = 0; k < 14 && !ok; k++) {
       if (!CLEAR || !CLEAR.blocksGeo(geoOf(st), M4(x, Hs(x, z), z, yaw))) { ok = true; break; }
       x += ax * 3; z += az * 3;
     }
@@ -420,6 +421,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
 
   if (track.id === 'porto') await sceneryPorto();
   else if (track.id === 'colline') await sceneryColline();
+  else if (track.id === 'spa') await scenerySpa();
   else await sceneryMonza();
 
   // alberi istanziati (3 varianti per tipo)
@@ -664,7 +666,6 @@ export async function buildScenery(track, world, q, progress = () => {}) {
 
   // ======================================================================= COLLINE
   async function sceneryColline() {
-    const S = 1.45;
     // tribune principali e box
     standAlong(track.startS - 160, 1, 70, 14, batch, 4);
     standAlong(track.startS - 60, 1, 70, 14, batch, 4);
@@ -756,6 +757,266 @@ export async function buildScenery(track, world, q, progress = () => {}) {
       const nearTrack = world.info(x, z).dist < 140;
       if (nearTrack) addTree(f > 0.62 ? 'latifoglia' : rnd() < 0.6 ? 'pino' : 'cipresso', x, z);
       else simpleTrees.push({ x, y: H(x, z), z, yaw: rnd() * 6, s: 0.8 + rnd() * 0.5 });
+    }
+  }
+
+  // ======================================================================= SPA-FRANCORCHAMPS (11-12-2026)
+  // Tutto da data/spa.json: tribune ed edifici di OpenStreetMap con l'altezza dal LiDAR (superficie − terreno), boschi
+  // (poligoni OSM) pieni di abeti e latifoglie, alberi semplici fin sulle colline lontane.
+  async function scenerySpa() {
+    const J = track.def.json;
+    /** rettangolo orientato di un poligono: centro, asse lungo, lati */
+    const rett = (pts) => {
+      let best = 0, ax = 1, az = 0;
+      for (let k = 0; k < pts.length - 1; k++) {
+        const dx = pts[k + 1][0] - pts[k][0], dz = pts[k + 1][1] - pts[k][1], L = Math.hypot(dx, dz);
+        if (L > best) { best = L; ax = dx / L; az = dz / L; }
+      }
+      const bx = -az, bz = ax;
+      let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (const [x, z] of pts) {
+        const u = x * ax + z * az, v = x * bx + z * bz;
+        u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+      }
+      const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2;
+      return { cx: uc * ax + vc * bx, cz: uc * az + vc * bz, ax, az, bx, bz, lu: u1 - u0, lv: v1 - v0 };
+    };
+    // ---- tribune
+    progress(0.12, 'Monto le tribune di Spa…');
+    // 15-12 (Gabriele: «tribune fluttuanti, con sostegni dove serve e posizionate come quelle reali»): ogni tribuna OSM
+    // (controllate sull'ortofoto 2026) sta ESATTAMENTE sulla sua impronta (niente spostamenti), file dalla profondità
+    // vera, base piatta alla quota del terreno sul fronte (il fronte non affonda mai); dove il terreno sotto scende,
+    // sostegni fino a terra: pilastri in cemento per le tribune fisse, ponteggio in acciaio con le croci per quelle
+    // montate solo per i GP (vuote sulla foto di primavera: le tre di La Source).
+    const pilastri = [], tubi = [], croci = [];
+    // 15-12 sera: una pianta OSM → tratti dritti (lati lunghi paralleli accoppiati: la L della tribuna del rallycross =
+    // due tribune, la gradinata a scalini della Silver 1 = un tratto lungo da spezzare sul pendio); ogni tratto guarda la
+    // pista più vicina fra tutte quelle di OSM (F1, rallycross, kart)
+    const semplifica = (P, tol) => {
+      if (P.length < 3) return P;
+      const [a, b] = [P[0], P[P.length - 1]], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-9;
+      let k = 0, dm = -1;
+      for (let i = 1; i < P.length - 1; i++) { const d = Math.abs((P[i][0] - a[0]) * dz - (P[i][1] - a[1]) * dx) / L; if (d > dm) { dm = d; k = i; } }
+      return dm <= tol ? [a, b] : [...semplifica(P.slice(0, k + 1), tol).slice(0, -1), ...semplifica(P.slice(k), tol)];
+    };
+    const tratti = (pts) => {
+      let P = pts.slice(); if (P.length > 1 && P[0][0] === P.at(-1)[0] && P[0][1] === P.at(-1)[1]) P.pop();
+      // anello: si spezza nel punto più lontano dal primo e si semplificano le due metà
+      let far = 0; P.forEach((p, i) => { if (Math.hypot(p[0] - P[0][0], p[1] - P[0][1]) > Math.hypot(P[far][0] - P[0][0], P[far][1] - P[0][1])) far = i; });
+      const S = [...semplifica(P.slice(0, far + 1), 2.5).slice(0, -1), ...semplifica([...P.slice(far), P[0]], 2.5).slice(0, -1)];
+      const E = S.map((a, i) => { const b = S[(i + 1) % S.length], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); return { a, b, l, ux: dx / l, uz: dz / l }; }).filter((e) => e.l >= 12);
+      const cand = [];
+      for (let i = 0; i < E.length; i++) for (let j = i + 1; j < E.length; j++) {
+        const A = E[i], B = E[j];
+        if (Math.abs(A.ux * B.ux + A.uz * B.uz) < Math.cos(0.35)) continue;
+        const mx = (B.a[0] + B.b[0]) / 2, mz = (B.a[1] + B.b[1]) / 2;
+        const off = (mx - A.a[0]) * -A.uz + (mz - A.a[1]) * A.ux;            // lato di A verso B
+        if (Math.abs(off) < 4 || Math.abs(off) > 35) continue;
+        const pr = (p) => (p[0] - A.a[0]) * A.ux + (p[1] - A.a[1]) * A.uz;
+        const u0 = Math.max(Math.min(0, A.l), Math.min(pr(B.a), pr(B.b))), u1 = Math.min(A.l, Math.max(pr(B.a), pr(B.b)));
+        if (u1 - u0 < 8) continue;
+        const uc = (u0 + u1) / 2, nx = -A.uz * Math.sign(off), nz = A.ux * Math.sign(off), w = Math.abs(off);
+        cand.push({ cx: A.a[0] + A.ux * uc + nx * w / 2, cz: A.a[1] + A.uz * uc + nz * w / 2, ax: A.ux, az: A.uz, bx: -A.uz, bz: A.ux, lu: u1 - u0, lv: w });
+      }
+      cand.sort((p, q) => q.lu * q.lv - p.lu * p.lv);
+      const scelti = [];
+      for (const c of cand) if (!scelti.some((s) => Math.hypot(s.cx - c.cx, s.cz - c.cz) < (Math.min(s.lu, c.lu) / 2))) scelti.push(c);
+      return scelti.length ? scelti : [rett(pts)];
+    };
+    const piste = [[]];
+    for (let i = 0; i < track.n; i += 3) piste[0].push([track.px[i], track.pz[i]]);
+    for (const a of J.altre_piste || []) if (a.pts?.length > 1) piste.push(a.pts);
+    const versoPista = (x, z) => {
+      let bd = Infinity, bx = 0, bz = 0;
+      for (const L of piste) for (const p of L) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d < bd) { bd = d; bx = p[0]; bz = p[1]; } }
+      return [bx, bz, Math.sqrt(bd)];
+    };
+    const pezzi = [];
+    for (const t of J.tribune || []) {
+      if (t.pts.length < 4) continue;
+      if (/\bRX\b/i.test(t.name || '')) continue;   // 15-12: le tribune del rallycross no (Gabriele)
+      for (const r of tratti(t.pts)) {
+        // gradinate basse sul pendio (non edifici alti): pezzi da ~22 m, ognuno alla sua quota, se il fronte scende più di 2 m
+        const y1 = H(r.cx - r.ax * r.lu / 2, r.cz - r.az * r.lu / 2), y2 = H(r.cx + r.ax * r.lu / 2, r.cz + r.az * r.lu / 2);
+        const n = !(t.h > 3) && r.lu > 30 && Math.abs(y1 - y2) > 2 ? Math.ceil(r.lu / 22) : 1;
+        for (let k = 0; k < n; k++) {
+          const u = -r.lu / 2 + (r.lu * (k + 0.5)) / n;
+          pezzi.push({ t, r: { ...r, cx: r.cx + r.ax * u, cz: r.cz + r.az * u, lu: r.lu / n - (n > 1 ? 0.6 : 0) } });
+        }
+      }
+    }
+    for (const { t, r } of pezzi) {
+      await cediSeServe();
+      const f = world.info(r.cx, r.cz);
+      if (f.i < 0 || f.dist > 260) continue;
+      let yaw = Math.atan2(-r.az, r.ax);
+      const [tx, tz] = versoPista(r.cx, r.cz);
+      if ((tx - r.cx) * -Math.sin(yaw) + (tz - r.cz) * -Math.cos(yaw) < 0) yaw += Math.PI;
+      const len = Math.max(12, Math.min(160, r.lu)), rows = Math.max(5, Math.min(24, Math.round(r.lv - 2)));
+      const prof = rows + 2, lungo = len + 3;
+      const ax = Math.cos(yaw), az = -Math.sin(yaw), bx = Math.sin(yaw), bz = Math.cos(yaw);
+      const W = (u, w) => [r.cx + ax * u + bx * w, r.cz + az * u + bz * w];
+      let y0 = -Infinity;
+      for (let u = -lungo / 2; u <= lungo / 2 + 0.01; u += lungo / 6) y0 = Math.max(y0, H(...W(u, -prof / 2)));
+      const temporanea = !(t.h > 3) && !/endurance|silver/i.test(t.name || '');
+      if (!addStand(r.cx, r.cz, yaw, len, rows, batch, y0, true)) continue;
+      // sostegni sotto la base piatta
+      const passoU = temporanea ? 2.5 : 4, passoW = temporanea ? 2 : 3;
+      const nu = Math.max(1, Math.round(lungo / passoU)), nw = Math.max(1, Math.round(prof / passoW));
+      const altezze = [];
+      for (let a = 0; a <= nu; a++) {
+        altezze.push([]);
+        for (let b = 0; b <= nw; b++) {
+          const u = -lungo / 2 + 0.3 + ((lungo - 0.6) * a) / nu, w = -prof / 2 + 0.3 + ((prof - 0.6) * b) / nw;
+          const [x, z] = W(u, w), gap = y0 - H(x, z);
+          altezze[a].push(gap);
+          if (gap < 0.25) continue;
+          (temporanea ? tubi : pilastri).push({ x, z, y: y0 - gap / 2 - 0.15, h: gap + 0.3, yaw });
+        }
+      }
+      // ponteggio: croci di Sant'Andrea fra i tubi lungo la tribuna, dove è alto più di 1,5 m
+      if (temporanea)
+        for (let a = 0; a < nu; a++) for (let b = 0; b <= nw; b += Math.max(1, Math.floor(nw / 2))) {
+          const h = Math.min(altezze[a][b], altezze[a + 1][b]);
+          if (h < 1.5) continue;
+          const u = -lungo / 2 + 0.3 + ((lungo - 0.6) * (a + 0.5)) / nu, w = -prof / 2 + 0.3 + ((prof - 0.6) * b) / nw;
+          const [x, z] = W(u, w), dl = (lungo - 0.6) / nu, ang = Math.atan2(h, dl), lg = Math.hypot(h, dl);
+          for (const sg of [1, -1]) croci.push({ x, z, y: y0 - h / 2, lg, ang: sg * ang, yaw });
+        }
+    }
+    {
+      const tmp = new THREE.Object3D();
+      const posa = (lista, geo, mat, fn) => {
+        if (!lista.length) return;
+        const im = new THREE.InstancedMesh(geo, mat, lista.length);
+        lista.forEach((p, k) => { fn(p); tmp.updateMatrix(); im.setMatrixAt(k, tmp.matrix); });
+        im.castShadow = true; im.receiveShadow = true; im.name = 'tribune-sostegni';
+        group.add(im);
+      };
+      const box = new THREE.BoxGeometry(1, 1, 1);
+      posa(pilastri, box, new THREE.MeshStandardMaterial({ color: 0x9a978f, roughness: 0.95 }), (p) => {
+        tmp.position.set(p.x, p.y, p.z); tmp.rotation.set(0, -p.yaw, 0); tmp.scale.set(0.7, p.h, 0.7); });
+      const acciaio = new THREE.MeshStandardMaterial({ color: 0x8d949b, roughness: 0.45, metalness: 0.7 });
+      posa(tubi, box, acciaio, (p) => {
+        tmp.position.set(p.x, p.y, p.z); tmp.rotation.set(0, -p.yaw, 0); tmp.scale.set(0.16, p.h, 0.16); });
+      posa(croci, box, acciaio, (p) => {
+        tmp.position.set(p.x, p.y, p.z); tmp.rotation.set(0, -p.yaw, 0); tmp.rotateZ(p.ang); tmp.scale.set(p.lg, 0.08, 0.08); });
+    }
+    // ---- edifici (scatole voxel col tetto e una fila di finestre per piano)
+    progress(0.2, 'Costruisco paddock ed edifici…');
+    const tinte = { muro: [0xe4e1da, 0xd6d3cc, 0xc9c6bf, 0xb9bcc0, 0xe8e2d0], casa: [0xd9cbb0, 0xa8644a, 0xc2b49a, 0x8f5a45], tetto: [0x4a4d52, 0x5b3a30, 0x3c3f44, 0x6e6a64] };
+    for (const e of J.edifici || []) {
+      await cediSeServe();
+      if (e.pts.length < 4) continue;
+      const r = rett(e.pts);
+      if (r.lu < 3 || r.lv < 3) continue;
+      const f = world.info(r.cx, r.cz);
+      if (f.i >= 0 && f.dist < (f.side > 0 ? track.R : track.L).barD[f.i] + 2) continue;
+      const casa = e.tipo === 'house' || e.tipo === 'residential' || e.tipo === 'detached';
+      const h = e.h >= 2.5 ? Math.min(22, e.h) : casa ? 7 : 5;
+      // quota: il punto più basso sotto gli spigoli, il dislivello diventa zoccolo
+      let y0 = Infinity, y1 = -Infinity;
+      for (const su of [-0.5, 0.5]) for (const sv of [-0.5, 0.5]) {
+        const y = H(r.cx + r.ax * r.lu * su + r.bx * r.lv * sv, r.cz + r.az * r.lu * su + r.bz * r.lv * sv);
+        y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      const zoc = Math.min(8, y1 - y0);
+      const S = Math.max(1, Math.max(r.lu, r.lv) / 64);
+      const nx = Math.max(2, Math.round(r.lu / S)), nz = Math.max(2, Math.round(r.lv / S));
+      const nz0 = Math.round(zoc / S), ny = Math.max(2, Math.round(h / S)) + nz0;
+      const g = new VoxelGrid(nx, ny + 1, nz);
+      const pick = (a) => a[Math.floor(rnd() * a.length)];
+      const cM = g.p(pick(casa ? tinte.casa : tinte.muro)), cT = g.p(pick(tinte.tetto)), cZ = g.p(0x6b6a66);
+      const vetro = g.p(0x24323c, MAT.GLASS), luce = g.p(0xffd9a0, MAT.NIGHT);
+      if (nz0) g.box(0, 0, 0, nx, nz0, nz, cZ);
+      g.box(0, nz0, 0, nx, ny, nz, cM);
+      g.box(0, ny, 0, nx, ny + 1, nz, cT);
+      const piano = Math.max(1, Math.round(3.2 / S));
+      for (let y = nz0 + Math.max(1, Math.round(1.2 / S)); y < ny - 1; y += piano)
+        for (let x = 1; x < nx - 1; x += 2) for (const z of [0, nz - 1]) g.set(x, y, z, rnd() < 0.2 ? luce : vetro);
+      const res = { grid: g, scale: S, origin: [nx / 2, 0, nz / 2] };
+      const yaw = Math.atan2(-r.az, r.ax);
+      if (batch.add(geoOf(res), M4(r.cx, y0 - 0.3, r.cz, yaw))) occupy(r.cx, r.cz, Math.min(30, Math.max(r.lu, r.lv) / 2));
+    }
+    // ---- edificio dei box (15-12 notte, Gabriele: «a Spa non ci sono i box»): pezzi da ~12 m lungo la corsia (spa.json
+    //      corsia.edificio_box): garage aperti verso la corsia (pilastri ogni 6 m, fascia coi colori delle squadre),
+    //      vetrata dell'ospitalità al primo piano, cornicione e tetto bianchi; dietro, muro con finestre
+    if (J.corsia?.edificio_box) {
+      progress(0.3, 'Costruisco i box…');
+      const S = 0.5, squadre = [0xc8102e, 0x1e41ff, 0x00a19c, 0xff8000, 0x229971, 0x2b4562, 0x6cd3bf, 0xb6babd, 0x0093cc, 0xe8e8e8, 0x52e252, 0x9b0000];
+      let bay = 0;
+      for (const B of J.corsia.edificio_box) {
+        await cediSeServe();
+        const nx = Math.round(B.lungo / S), nz = Math.round(B.prof / S), F = 4, ny = F + Math.round(B.alto / S);
+        const g = new VoxelGrid(nx, ny + 1, nz);
+        const cem = g.p(0xd6d3cc), grigio = g.p(0x9a9da2), buio = g.p(0x1c1f23), bianco = g.p(0xf0f0ec), tetto = g.p(0xe6e6e2);
+        const vetro = g.p(0x24323c, MAT.GLASS), luce = g.p(0xffd9a0, MAT.NIGHT), pav = g.p(0x6d6f72);
+        const pT = F + Math.round(5 / S), p1 = pT + 1, p2 = F + Math.round(9.6 / S);
+        g.box(0, 0, 0, nx, F, nz, cem);                                   // fondazione (2 m sotto la corsia)
+        g.box(0, F, 0, nx, ny, nz, cem);                                  // corpo
+        g.box(0, ny, 0, nx, ny + 1, nz, tetto);                           // tetto bianco
+        // garage: vani profondi 14 m al piano terra, pilastri ogni 6 m, pavimento grigio
+        const prof = Math.min(nz - 4, Math.round(14 / S)), passo = Math.round(6 / S);
+        for (let x = 0; x < nx; x++) {
+          const pil = x % passo === 0 || (B.primo && x < 2) || (B.ultimo && x >= nx - 2);
+          if (pil) continue;
+          g.box(x, F + 1, 0, x + 1, pT, prof - 1, 0);                    // vano vuoto
+          g.box(x, F + 1, prof - 1, x + 1, pT, prof, buio);              // fondo del garage
+          g.box(x, F, 0, x + 1, F + 1, prof, pav);
+        }
+        for (let x = 0; x < nx; x += passo) { g.box(x, F, 0, Math.min(nx, x + 1), pT, 1, grigio); }
+        // fascia coi colori delle squadre sopra i garage (una squadra ogni due vani)
+        for (let x = 0; x < nx; x++) {
+          const v = Math.floor((bay * passo + x) / (2 * passo));
+          g.set(x, pT, 0, g.p(squadre[v % squadre.length]));
+        }
+        // vetrata del primo piano (montanti ogni 3 m), cornicione bianco
+        for (let x = 0; x < nx; x++) for (let y = p1 + 1; y < p2; y++) g.set(x, y, 0, x % 6 === 0 ? bianco : rnd() < 0.03 ? luce : vetro);
+        g.box(0, p2, 0, nx, ny, 1, bianco);
+        // dietro: finestre a nastro
+        for (let x = 1; x < nx - 1; x += 2) for (const y of [p1 + 3, p1 + 4]) g.set(x, y, nz - 1, vetro);
+        bay += Math.round(nx / passo);
+        // asse locale x lungo la corsia, z verso il fondo (lontano dalla corsia)
+        let tx = B.tx, tz = B.tz;
+        if (-tz * B.nx + tx * B.nz < 0) { tx = -tx; tz = -tz; }
+        const yaw = Math.atan2(-tz, tx);
+        const res = { grid: g, scale: S, origin: [nx / 2, F, 0] };
+        batch.add(geoOf(res), M4(B.x, B.y - 0.05, B.z, yaw), false);   // fronte sulla linea dei garage: niente controllo d'ingombro
+        for (let d = 3; d < B.prof; d += 5) occupy(B.x + B.nx * d, B.z + B.nz * d, 6);
+      }
+    }
+    // ---- boschi delle Ardenne: abeti (il cipresso voxel: il pino è a ombrello, mediterraneo) e latifoglie vicino,
+    //      alberi semplici fino a 1,5 km
+    progress(0.4, 'Pianto i boschi delle Ardenne…');
+    await nextFrame();
+    const b = track.bounds, range = q.terrainRange || 380;
+    let tCede = performance.now();
+    const passoV = 9 / Math.sqrt(q.trees || 1), conChiome = !!J.chiome;
+    for (let z = b.minz - 1500; z < b.maxz + 1500; z += passoV) {
+      for (let x = b.minx - 1500; x < b.maxx + 1500; x += passoV) {
+        const jx = x + (rnd() - 0.5) * passoV * 0.9, jz = z + (rnd() - 0.5) * passoV * 0.9;
+        const inf = world.info(jx, jz);
+        const vicino = inf.i >= 0 && inf.dist < range - 10;
+        // lontano dalla pista si tiene un albero su quattro (passo doppio)
+        if (!vicino && ((Math.floor(x / passoV) & 1) || (Math.floor(z / passoV) & 1))) continue;
+        const bosco = world.inBosco(jx, jz);
+        // 15-12: con le chiome del LiDAR gli alberi stanno solo dove ci sono davvero (niente filari inventati) e sono
+        // alti come le chiome misurate (abeti delle Ardenne 15-30 m)
+        const ch = conChiome ? world.chioma(jx, jz) : 0;
+        if (!bosco && (conChiome || !(vicino && fbm(jx / 90 + 5, jz / 90 + 2) > 0.66))) continue;   // fuori dai boschi: qualche filare
+        if (vicino) {
+          const E = inf.side > 0 ? track.R : track.L;
+          if (inf.dist < E.barD[inf.i] + (conChiome ? 3 : 8)) continue;
+          if (isOcc(jx, jz, 3)) continue;
+          if (inf.dist < E.barD[inf.i] + 70) {
+            addTree(rnd() < 0.6 ? 'cipresso' : 'latifoglia', jx, jz, conChiome ? Math.max(0.7, Math.min(2.2, ch / 13)) : 1.2);
+            continue;
+          }
+        }
+        simpleTrees.push({ x: jx, y: H(jx, jz), z: jz, yaw: rnd() * 6,
+          s: conChiome ? Math.max(0.6, Math.min(2.6, ch / 9.5)) * (0.9 + rnd() * 0.2) : (vicino ? 0.9 : 1.1) + rnd() * 0.6 });
+      }
+      if (performance.now() - tCede > 40) { await nextFrame(); tCede = performance.now(); }
     }
   }
 
@@ -976,6 +1237,7 @@ export async function buildScenery(track, world, q, progress = () => {}) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
+    facceInSu(geo);   // 15-12 notte: erano tutte al contrario (in Ultra la sopraelevata spariva dal passaggio del GTAO)
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
     mesh.castShadow = true; mesh.receiveShadow = true;

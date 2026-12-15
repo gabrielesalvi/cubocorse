@@ -129,7 +129,9 @@ export class CameraRig {
       this.fov += ((this.mode === 'abitacolo' ? 66 : 64) + v * 0.12 - this.fov) * Math.min(1, dt * 3);
     }
     // vibrazioni: cordoli, fuori pista, atterraggi
-    const sh = (car.onKerb ? 0.012 * car.onKerb : 0) + (car.offroad ? 0.02 * car.offroad : 0) + (car.landing || 0) * 0.05 + this.shake;
+    // cordoli (15-12 notte): la scossa segue i denti sotto le ruote (alta sul dente, ferma fra un dente e l'altro)
+    const dk = car.denti ? (car.denti[0] + car.denti[1] + car.denti[2] + car.denti[3]) / 0.24 : 0;
+    const sh = (car.onKerb ? 0.006 * car.onKerb + 0.03 * dk * (dk > 0.6 ? 1 : 0.3) : 0) + (car.offroad ? 0.02 * car.offroad : 0) + (car.landing || 0) * 0.05 + this.shake;
     if (sh > 0) {
       const k = Math.min(0.12, sh) * Math.min(1, v / 20 + 0.2);
       cam.position.x += (Math.random() - 0.5) * k;

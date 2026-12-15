@@ -3,6 +3,7 @@
 // Provati e scartati in Cubo Corse il 07-11 (vedi STATO.md): rifinitura laplaciana (segue le corde, +10 s al giro),
 // biarmonico pesato sugli apici e partenza da una linea «corta» (il biarmonico converge sempre alla stessa linea).
 import { profiloIA } from './profili.js';
+import { FRENATA } from './car.js';
 import { finisci, finisciAPezzi } from '../cedi.js';
 // Traiettoria ideale (curvatura minima a "elastico") + profilo di velocità.
 
@@ -177,18 +178,20 @@ export function speedProfile(track, spec, kap, ds, muScale = 1, P = profiloIA(tr
       // (profilo con salti: true = niente limite, l'IA passa sulle creste a tutta e salta come il giocatore; Gabriele 21-11)
       if (kvm < 0 && !P.salti) vm = Math.min(vm, Math.sqrt((0.55 * G) / -kvm));
       // inclinazione trasversale aiuta un poco
-      vm *= 1 + Math.abs(track.bank[i]) * 0.8;
+      vm *= 1 + Math.abs(track.bank[i]) * (track.def?.bankIA ?? 0.8);   // Spa: bankIA 0 (pendenza laterale vera, solo disegno)
       v[i] = Math.min(95, vm);
     }
     return v;
   };
-  /** indietro: frenata con l'aderenza mu e la quota decel */
+  /** indietro: frenata con l'aderenza mu e la quota decel. Col cerchio d'attrito (FRENATA in car.js) in curva si frena
+   *  meno: la quota di frenata scende con la tenuta laterale che la curva sta già usando */
   const frena = (v, mu, decel) => {
     for (let pass = 0; pass < 2; pass++)
       for (let ii = n - 1; ii >= 0; ii--) {
         const i = ii, j = (i + 1) % n;
-        const vj = v[j];
-        const dec = mu * (G + (df * vj * vj) / m) * decel + (spec.cd * vj * vj) / m;
+        const vj = v[j], aMax = mu * (G + (df * vj * vj) / m);
+        const q = FRENATA.k === 'oggi' ? decel : Math.min(decel, FRENATA.quota(Math.min(1, (vj * vj * Math.abs(kap[j])) / aMax)));
+        const dec = aMax * q + (spec.cd * vj * vj) / m;
         const lim = Math.sqrt(vj * vj + 2 * dec * ds[i]);
         if (v[i] > lim) v[i] = lim;
       }

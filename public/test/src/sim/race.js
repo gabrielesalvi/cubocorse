@@ -54,7 +54,7 @@ export function mulberry32(a) {
 }
 
 const rlCache = new WeakMap();
-function racingLineFor(track, spec, wet = 0) {
+export function racingLineFor(track, spec, wet = 0) {
   let m = rlCache.get(track);
   if (!m) rlCache.set(track, (m = {}));
   // pacchetto: sul bagnato l'IA frena prima (profilo di velocità con l'aderenza della pista bagnata, come in car.step)
@@ -74,6 +74,10 @@ export async function preparaLinee(track, specs, wet = 0, pronta = null) {
     if (!m[k]) m[k] = await buildRacingLineAsync(track, spec, { muScale: 1 - 0.24 * wet });
   }
 }
+
+/** passo delle tacche per i distacchi in tempo reale (2 m: nei tornanti lenti il distacco resta entro ~20 ms, quanto
+ *  gli scatti di car.dist) */
+const PASSO_DISTACCHI = 2;
 
 export class Race {
   /**
@@ -139,7 +143,8 @@ export class Race {
       const car = new Car(CARS[specIdx], tr, slot);
       // griglia: piazzole del circuito (opt.griglia = [{s, d}], s assoluto sulla pista) o schema generico
       const G = !this.timeTrial && opt.griglia && opt.griglia[slot];
-      let dist = this.timeTrial ? (opt.lancioTT ? -opt.lancioTT : this._partenzaLanciata()) : -(7 + slot * 8.5);
+      if (this.timeTrial && this.lancio == null) this.lancio = opt.lancioTT ? -opt.lancioTT : this._partenzaLanciata();
+      let dist = this.timeTrial ? this.lancio : -(7 + slot * 8.5);
       let d = this.timeTrial ? 0 : (slot % 2 ? 1 : -1) * tr.w[0] * 0.22;
       if (G) {
         dist = tr.wrapS(G.s - tr.startS);
@@ -157,6 +162,7 @@ export class Race {
       car.finished = false;
       car.finishTime = 0;
       car.slot = slot;
+      car.passaggi = []; car.passo0 = Math.ceil(dist / PASSO_DISTACCHI);
       if (isP) {
         car.isPlayer = true;
         car.nome = 'Tu';
@@ -294,6 +300,7 @@ export class Race {
       if (ds > tr.length / 2) ds -= tr.length;
       if (ds < -tr.length / 2) ds += tr.length;
       car.dist += ds;
+      if (this.started && !this.timeTrial) this._passaggio(car, ds, dt);
       if (this.started && !car.finished) {
         if (car.lap > 0) {
           const nel = car.dist - (car.lap - 1) * tr.length;
@@ -312,6 +319,7 @@ export class Race {
             const valido = car.lapPulito !== false;
             if (valido) car.bestValido = Math.min(car.bestValido ?? Infinity, lt);
             if (car === this.player) (this._validi || (this._validi = [])).push(valido);
+            if (valido) this._giroVeloce(car, lt);
             const ev = { t: 'giro', car, tempo: lt, best: lt <= car.best, valido };
             if (car === this.player) { ev.campioni = this._rec; this._rec = []; this._recK = 0; }
             this.events.push(ev);
@@ -535,6 +543,59 @@ export class Race {
     if (vA - vB > 1.5 && im.oa > 0) colpevole = A;
     else if (vB - vA > 1.5 && im.ob > 0) colpevole = B;
     if (colpevole) this._penalita(colpevole, 5, 'contatto');
+  }
+
+  /** giro più veloce della gara (giri validi). L'avviso a schermo dal 2° giro di chi lo fa: il primo parte da fermo */
+  _giroVeloce(car, tempo) {
+    if (this.timeTrial || (this.giroVeloce && tempo >= this.giroVeloce.tempo)) return;
+    this.giroVeloce = { car, tempo, giro: car.lapTimes.length };
+    this.events.push({ t: 'giroVeloce', car, tempo, giro: car.lapTimes.length, annuncia: car.lapTimes.length >= 2 });
+  }
+
+  /** ora del passaggio dell'auto da ogni tacca di PASSO_DISTACCHI metri (distanza svolta, giri compresi) */
+  _passaggio(car, ds, dt) {
+    const P = car.passaggi, k = Math.floor(car.dist / PASSO_DISTACCHI) - car.passo0;
+    // ora interpolata dentro il passo: la tacca sta fra la distanza di prima (dist − ds) e quella di adesso
+    while (P.length <= k) {
+      const tacca = (P.length + car.passo0) * PASSO_DISTACCHI;
+      P.push(ds > 1e-6 ? this.time - (dt * Math.max(0, Math.min(ds, car.dist - tacca))) / ds : this.time);
+    }
+  }
+
+  /** ora in cui l'auto è passata dalla distanza dist (interpolata fra due tacche); null se non c'è ancora passata */
+  _oraAl(car, dist) {
+    const x = dist / PASSO_DISTACCHI - car.passo0, k = Math.floor(x), P = car.passaggi;
+    if (k < 0 || k + 1 >= P.length) return null;
+    return P[k] + (P[k + 1] - P[k]) * (x - k);
+  }
+
+  /**
+   * Distacco vero in secondi fra due auto (davanti, dietro): quanto tempo fa chi è davanti è passato dal punto dove ora
+   * si trova chi è dietro. Arrivate tutte e due: differenza dei tempi d'arrivo. Prima che la seconda arrivi dove la
+   * prima è partita (griglia): stima da distanza e velocità
+   */
+  distacco(davanti, dietro) {
+    if (davanti.finished && dietro.finished) return dietro.finishTime - davanti.finishTime;
+    const t = this._oraAl(davanti, dietro.dist);
+    if (t != null) return this.time - t;
+    return Math.max(0, davanti.dist - dietro.dist) / Math.max(20, dietro.speed || 40);
+  }
+
+  /**
+   * Time trial: di nuovo al punto di lancio, già alla velocità della traiettoria (tasto L). Il giro in corso si perde;
+   * il cronometro riparte al traguardo come alla prima partenza
+   */
+  rilancia(rl) {
+    const car = this.player;
+    if (!this.timeTrial || !car) return false;
+    const tr = this.track, s = tr.wrapS(tr.startS + this.lancio), i = Math.floor(s / tr.step) % tr.n;
+    car.lancia(s, rl ? rl.off[i] : 0, rl ? rl.v[i] : 40);
+    car.dist = this.lancio;
+    car.lap = 0; car.lapStart = this.time; car.lapPulito = true;
+    car.sett = []; car.settStart = this.time;
+    this._rec = []; this._recK = 0;
+    this.events.push({ t: 'rilancio', car });
+    return true;
   }
 
   resetCar(car, rl) {

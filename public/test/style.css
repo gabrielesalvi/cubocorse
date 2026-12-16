@@ -755,3 +755,24 @@ button.conbadge { position: relative; }
 .comlista .com em { display: block; margin-top: 4px; font: 700 italic 14px var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--acc); font-style: italic; }
 .rp-novita .rp-novsfida { display: table; margin-top: 8px; height: 34px; padding: 0 14px; border-radius: 9px; background: var(--acc); border-color: var(--acc); color: #fff;
   font: 800 italic 15px var(--cond); letter-spacing: .06em; text-transform: uppercase; }
+
+/* distacchi in tempo reale e giro veloce (colonna di sinistra, sotto i tempi) */
+.icgv { width: 15px; height: 15px; margin-left: 5px; vertical-align: -2px; fill: none; stroke: var(--s-viola); stroke-width: 2.4; stroke-linecap: round; flex: none; }
+#hud .hdist { list-style: none; margin: 6px 0 0; padding: 4px 0; min-width: 190px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; font: 600 16px var(--cond); }
+#hud .hdist.hidden { display: none; }
+#hud .hdist li { display: grid; grid-template-columns: 14px 18px 30px 1fr auto; gap: 6px; align-items: center; padding: 2px 10px; }
+#hud .hdist .fr { font-size: 11px; color: var(--mut); }
+#hud .hdist .n { color: var(--mut); text-align: right; }
+#hud .hdist .num, #hud .hgv .num { font-weight: 800; text-align: center; border-radius: 4px; }
+#hud .hdist .nm { display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
+#hud .hdist b { font: 700 19px var(--cond); font-variant-numeric: tabular-nums; text-align: right; min-width: 44px; transition: color .3s; }
+#hud .hdist li.meglio b { color: var(--s-verde); }
+#hud .hdist li.peggio b { color: #ff5a4a; }
+#hboard li .nm { display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
+#hud .hgv { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 190px; box-sizing: border-box; padding: 6px 12px; background: var(--bg); border: 1px solid var(--line); border-left: 4px solid var(--s-viola); border-radius: 10px; font: 600 16px var(--cond); opacity: 0; transform: translateX(-12px); transition: opacity .3s, transform .3s; }
+#hud .hgv.on { opacity: 1; transform: none; }
+#hud .hgv .icgv { margin: 0; width: 18px; height: 18px; }
+#hud .hgv small { font: 700 12px var(--cond); color: var(--s-viola); text-transform: uppercase; letter-spacing: .08em; }
+#hud .hgv .num { padding: 0 5px; }
+#hud .hgv i { font-style: normal; font-weight: 700; color: var(--s-viola); font-variant-numeric: tabular-nums; margin-left: auto; }
+#pclass .icgv { width: 13px; height: 13px; }

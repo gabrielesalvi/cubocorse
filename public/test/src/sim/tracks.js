@@ -61,6 +61,7 @@ export const COLLINE = {
   nome: 'Autodromo delle Colline',
   sottotitolo: 'Permanente · saliscendi, Cavatappi, spalti',
   stile: 'permanente',
+  profiloIA: 'colline',
   // corsia box a sinistra del rettilineo (startS = 470)
   pit: { lato: 'L', da: 470 - 330, a: 470 + 250, d: 17, w: 9, rIn: 95, rOut: 95 },
   ctrl: [

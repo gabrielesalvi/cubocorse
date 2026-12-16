@@ -4,6 +4,24 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta in 
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## 1.3.1 — 16 dicembre 2026
+
+### In gara
+- A sinistra i distacchi veri, in secondi, da chi ti sta davanti e da chi ti sta dietro: verdi se li stai prendendo o staccando.
+- Giro veloce: avviso a sinistra quando qualcuno lo fa, e cronometro viola accanto al nome in classifica.
+
+### Time trial
+- **L** ti rilancia subito prima dell'ultima curva, già in velocità.
+
+### Traiettoria ideale
+- Più liscia: niente più zig-zag, soprattutto a Spa alla Source, e niente scalini dove comincia un cordolo.
+- Più veloce: segue la traiettoria che fa il giro più rapido, non solo quella più rotonda.
+- Si accende e spegne col tasto **T** (Shift+T per i colori).
+
+### Avversari
+- A Colline non tagliano più la chicane dopo la destra veloce.
+- Più veloci: prendono le curve con una traiettoria da pilota (raddrizzano le esse), fino a 4,5 s al giro a Roncadelle B; le versioni A restano prudenti.
+
 ## 1.3.0 — 15 dicembre 2026
 
 ### Avversari

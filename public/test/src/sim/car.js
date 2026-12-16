@@ -183,6 +183,17 @@ export class Car {
     if (!this.dmg) this.dmg = nuoviDanni();
   }
 
+  /** come reset, ma già lanciata a v m/s, con la marcia che il cambio automatico avrebbe a quella velocità (rilancio
+   *  del time trial: ripartire da fermo a ogni prova costerebbe mezzo minuto) */
+  lancia(s, d, v) {
+    this.reset(s, d);
+    this.vLong = v;
+    const giri = (marcia) => ((v / RW) * 60 / (2 * Math.PI)) * GEARS[marcia - 1] * FINAL;
+    this.gear = 1;
+    while (this.gear < GEARS.length && giri(this.gear) > UP - 400) this.gear++;
+    this.rpm = Math.max(IDLE, giri(this.gear));
+  }
+
   get speed() {
     return Math.hypot(this.vLong, this.vLat);
   }

@@ -2,7 +2,7 @@
 // Fase 0 (20-11-2026): un solo menu per le piste di Cubo Corse e di Circuit Studio. Ora, meteo, qualità e filtri
 // dipendono dal mondo che disegna la pista (voxel o pacchetto): li passa main.js.
 import { server, recordInCache } from './mondiale.js';
-import { board, iconaModalita } from './record.js';
+import { board, iconaModalita, esc } from './record.js';
 import { versionePista, chiaveRecord } from './versioni.js';
 import { CARS } from '../sim/car.js';
 import { LIVREE } from '../sim/race.js';
@@ -348,6 +348,18 @@ export function outlineSVG(pts) {
 }
 
 // ------------------------------------------------------------------ HUD
+/** cronometro viola del giro veloce (classifica, distacchi, avviso) */
+export const ICONA_GIRO_VELOCE = '<svg class="icgv" viewBox="0 0 24 24" aria-label="giro veloce"><circle cx="12" cy="14" r="7.5"/><path d="M12 14l3-3M9.5 3h5M12 3v3.5"/></svg>';
+/** distacchi a sinistra: aggiornati due volte al secondo (abbastanza per leggerli, non tremano); tendenza su ~2 s */
+const DISTACCHI_OGNI = 0.5, TENDENZA_PASSI = 4;
+
+/** «+1.2» fra due auto, o «+1 g» se chi è dietro ha già preso un giro */
+export function testoDistacco(race, davanti, dietro, segno = false) {
+  const giri = Math.floor((davanti.dist - dietro.dist) / race.track.length);
+  if (giri >= 1 && !(davanti.finished && dietro.finished)) return `${segno ? '+' : ''}${giri} g`;
+  return (segno ? '+' : '') + race.distacco(davanti, dietro).toFixed(1);
+}
+
 export class HUD {
   constructor() {
     this.el = {
@@ -358,7 +370,42 @@ export class HUD {
     this.msgT = 0;
     this.camT = 0;
     this._boardT = 0;
+    this._distT = 0;
+    this._gvT = 0;
+    this._storia = new Map();   // auto → distacchi degli ultimi aggiornamenti (per la tendenza)
     this._corner = '';
+  }
+  /** riquadro a sinistra: giro veloce della gara (di chiunque), per 4 s */
+  giroVeloce(e, race) {
+    if (!e.annuncia) return;
+    const L = LIVREE[e.car.livery] || LIVREE[0], chi = e.car === race.player ? 'Tu' : esc(e.car.nome);
+    $('hgv').innerHTML = `${ICONA_GIRO_VELOCE}<small>Giro veloce</small><span class="num" style="background:${hex(L.base)};color:${hex(L.sec)}">${e.car.num}</span><b>${chi}</b><i>${fmt(e.tempo)}</i>`;
+    $('hgv').classList.add('on');
+    this._gvT = 4;
+  }
+  /**
+   * distacchi in tempo reale a sinistra: da chi ti sta davanti e da chi ti sta dietro; primo → i due dietro, ultimo → i
+   * due davanti. Verde se il distacco va a tuo favore negli ultimi ~2 s, rosso se va contro
+   */
+  distacchi(race, st, player) {
+    const el = $('hdist');
+    const vivi = st.filter((c) => !c.ritirato);
+    const k = vivi.indexOf(player);
+    const on = !race.timeTrial && race.started && !player.finished && !player.ritirato && vivi.length > 1 && k >= 0;
+    if (on !== this._distOn) { this._distOn = on; el.classList.toggle('hidden', !on); }
+    if (!on) { this._storia.clear(); return; }
+    const scelti = k === 0 ? vivi.slice(1, 3) : k === vivi.length - 1 ? vivi.slice(Math.max(0, k - 2), k) : [vivi[k - 1], vivi[k + 1]];
+    el.innerHTML = scelti.map((c) => {
+      const davanti = vivi.indexOf(c) < k;
+      const sec = davanti ? race.distacco(c, player) : race.distacco(player, c);
+      const h = this._storia.get(c) || [];
+      h.push(sec); if (h.length > TENDENZA_PASSI + 1) h.shift();
+      this._storia.set(c, h);
+      // davanti: distacco che scende = lo stai prendendo; dietro: distacco che sale = lo stai staccando
+      const d = h.length > TENDENZA_PASSI ? sec - h[0] : 0, meglio = davanti ? d < -0.05 : d > 0.05, peggio = davanti ? d > 0.05 : d < -0.05;
+      const L = LIVREE[c.livery] || LIVREE[0], gv = race.giroVeloce?.car === c ? ICONA_GIRO_VELOCE : '';
+      return `<li class="${davanti ? 'su' : 'giu'}${meglio ? ' meglio' : peggio ? ' peggio' : ''}"><span class="fr">${davanti ? '▲' : '▼'}</span><span class="n">${st.indexOf(c) + 1}</span><span class="num" style="background:${hex(L.base)};color:${hex(L.sec)}">${c.num}</span><span class="nm">${esc(c.nome)}${gv}</span><b>${davanti ? testoDistacco(race, c, player) : testoDistacco(race, player, c)}</b></li>`;
+    }).join('');
   }
   setTrack(track) {
     // contorno per la minimappa
@@ -502,16 +549,14 @@ export class HUD {
       e.board.innerHTML = st.map((c, i) => {
         let gap = '';
         if (i === 0) gap = c.finished ? 'ARRIVO' : `G${Math.max(1, c.lap)}`;
-        else if (c.finished && leader.finished) gap = '+' + (c.finishTime - leader.finishTime).toFixed(1);
-        else {
-          const dl = leader.dist - c.dist;
-          if (dl > track.length) gap = `+${Math.floor(dl / track.length)} g`;
-          else gap = '+' + (dl / Math.max(20, c.speed || 40)).toFixed(1);
-        }
-        const L = LIVREE[c.livery] || LIVREE[0];
-        return `<li class="${c === player ? 'me' : ''}"><span class="n">${i + 1}</span><span class="num" style="background:${hex(L.base)};color:${hex(L.sec)}">${c.num}</span><span>${c.nome}</span><span class="g">${gap}</span></li>`;
+        else gap = testoDistacco(race, leader, c, true);
+        const L = LIVREE[c.livery] || LIVREE[0], gv = race.giroVeloce?.car === c ? ICONA_GIRO_VELOCE : '';
+        return `<li class="${c === player ? 'me' : ''}"><span class="n">${i + 1}</span><span class="num" style="background:${hex(L.base)};color:${hex(L.sec)}">${c.num}</span><span class="nm">${esc(c.nome)}${gv}</span><span class="g">${gap}</span></li>`;
       }).join('');
     }
+    this._distT -= dt;
+    if (this._distT <= 0) { this._distT = DISTACCHI_OGNI; this.distacchi(race, st, player); }
+    if (this._gvT > 0) { this._gvT -= dt; if (this._gvT <= 0) $('hgv').classList.remove('on'); }
     // minimappa
     const g = this.mm;
     g.clearRect(0, 0, 240, 240);
@@ -541,7 +586,7 @@ export function showResults(race) {
   const lead = res[0].tempo;
   $('rtable').innerHTML = `<tr><th>Pos</th><th>N.</th><th>Pilota</th><th>Auto</th><th>Tempo</th><th>Giro migliore</th></tr>` +
     res.map((r, i) => `<tr class="${r.car === race.player ? 'me' : ''}"><td class="p">${r.rit ? '—' : i + 1}</td><td>${r.car.num}</td><td>${r.car.nome}</td><td>${r.car.spec.nome}</td>
-      <td>${r.rit ? `<span class="pen">RIT · ${r.giri} giri</span>` : i === 0 ? fmt(r.tempo) : '+' + (r.tempo - lead >= 60 ? fmt(r.tempo - lead) : (r.tempo - lead).toFixed(3))}${r.stimato ? '*' : ''}${r.pen ? ` <span class="pen" title="penalità incluse nel tempo">(+${r.pen} s)</span>` : ''}</td><td style="${r.best === best ? 'color:#c77dff;font-weight:800' : ''}">${fmt(r.best)}</td></tr>`).join('');
+      <td>${r.rit ? `<span class="pen">RIT · ${r.giri} giri</span>` : i === 0 ? fmt(r.tempo) : '+' + (r.tempo - lead >= 60 ? fmt(r.tempo - lead) : (r.tempo - lead).toFixed(3))}${r.stimato ? '*' : ''}${r.pen ? ` <span class="pen" title="penalità incluse nel tempo">(+${r.pen} s)</span>` : ''}</td><td style="${r.best === best ? 'color:#c77dff;font-weight:800' : ''}">${fmt(r.best)}${race.giroVeloce?.car === r.car ? ICONA_GIRO_VELOCE : ''}</td></tr>`).join('');
   // 27-11: i tuoi giri con i settori; viola = migliore della gara fra tutte le auto in quel settore
   const p = race.player, nS = (race.confini?.length || 0) + 1;
   $('rsett').innerHTML = p && p.giriSett?.length ? `<h4>I tuoi giri · settori</h4><table class="tsett"><tr><th>Giro</th><th>Tempo</th>${Array.from({ length: nS }, (_, i) => `<th>S${i + 1}</th>`).join('')}</tr>` +

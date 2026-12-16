@@ -386,6 +386,9 @@ export class AIDriver {
     }
     // troppo intraversata: alza il piede
     if (car.slipR > 0.16 && v > 10) this.inp.throttle *= 0.4;
+    // anteriore oltre il picco (sottosterzo): niente gas. Accelerando l'anteriore si scarica e l'auto allarga, nelle curve
+    // veloci prese al limite anche di 8-9 m (Porto, 2100-2200 m, con la linea a tempo minimo)
+    if (this.P.sottosterzo && car.slipF > this.P.sottosterzo && v > 10) this.inp.throttle = Math.min(this.inp.throttle, 0.25);
 
     // pacchetto 13-11: guardia contro le barriere vere. Posizione prevista lungo l'arco che l'auto sta facendo (velocità
     // e imbardata attuali) fra 0,3 e 0,6 s: se lì la fiancata sarebbe a meno di 0,6 m dal corpo di una barriera o di un

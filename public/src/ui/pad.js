@@ -15,7 +15,8 @@ export const AZIONI = [
   { k: 'pausa', nome: 'Pausa', tipo: 'tasto', key: 'Escape' },
   { k: 'foto', nome: 'Modalità foto', tipo: 'tasto', key: 'KeyP' },
   { k: 'hud', nome: 'Mostra/nascondi HUD', tipo: 'tasto', key: 'KeyH' },
-  { k: 'linea', nome: 'Traiettoria ideale', tipo: 'tasto', key: 'KeyL' },
+  { k: 'linea', nome: 'Traiettoria ideale', tipo: 'tasto', key: 'KeyT' },
+  { k: 'rilancio', nome: 'Rilancio (time trial)', tipo: 'tasto', key: 'KeyL' },
   { k: 'ghost', nome: 'Ghost (time trial)', tipo: 'tasto', key: 'KeyG' },
 ];
 

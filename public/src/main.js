@@ -527,8 +527,13 @@ class App {
       UI.saveSettings(this.settings);
       UI.toast(this.settings.ghost ? 'Ghost visibile' : 'Ghost nascosto', 1000);
     });
-    // 04-12: Shift+L passa dai colori dinamici a quelli fissi della traiettoria (per confrontarle), e la accende
-    I.on('KeyL', (e) => {
+    // L: nel time trial rilancio istantaneo prima dell'ultima curva, già in velocità
+    I.on('KeyL', () => {
+      if (this.mode !== 'race' || this.paused || this.photo || !this.race?.timeTrial) return;
+      if (this.race.rilancia(this.rl)) { this.rig.init = false; this.hud.lento = 0; }
+    });
+    // T: traiettoria ideale; Shift+T passa dai colori dinamici a quelli fissi (per confrontarli), e la accende
+    I.on('KeyT', (e) => {
       if (e?.shiftKey) {
         this.impostaLineaColori(this.settings.lineaColori === 'fissi' ? 'dinamici' : 'fissi');
         if (!this.settings.linea) this.impostaLinea(true);
@@ -673,11 +678,10 @@ class App {
       el.innerHTML = `<div class="ptit">Time trial · ${nome}</div><div class="chips">${tempi}${chip(`Giri fatti ${Math.max(0, p.lap - 1)}`)}</div>`;
       return;
     }
-    const st = R.standings(), lead = st[0], T = this.track;
+    const st = R.standings(), lead = st[0];
     const righe = st.map((c, i) => {
-      let gap = '—';
-      if (i > 0) { const dl = lead.dist - c.dist; gap = dl > T.length ? `+${Math.floor(dl / T.length)} g` : '+' + (dl / Math.max(20, c.speed || 40)).toFixed(1); }
-      return `<tr class="${c === p ? 'io' : ''}"><td class="n">${i + 1}</td><td>${c === p ? 'Tu' : c.nome}</td><td class="a">${c.spec.nome}</td><td class="t">${gap}</td></tr>`;
+      const gap = i > 0 ? UI.testoDistacco(R, lead, c, true) : '—', gv = R.giroVeloce?.car === c ? UI.ICONA_GIRO_VELOCE : '';
+      return `<tr class="${c === p ? 'io' : ''}"><td class="n">${i + 1}</td><td>${c === p ? 'Tu' : c.nome}${gv}</td><td class="a">${c.spec.nome}</td><td class="t">${gap}</td></tr>`;
     }).join('');
     el.innerHTML = `<div class="ptit">Giro ${Math.max(1, Math.min(R.laps, p.lap || 1))} di ${R.laps} · ${nome}</div><table class="ptab">${righe}</table><div class="chips">${tempi}</div>`;
   }
@@ -1374,7 +1378,9 @@ class App {
         const box = $id('hdanni');
         box.classList.remove('lampo'); void box.offsetWidth; box.classList.add('lampo');
         if (e.a > 0.3 && !this.player.distrutta) this.hud.message(`DANNI · ${e.zona.toUpperCase()}`, 1600);
-      } else if (e.t === 'reset' && e.car === this.player) { this.hud.message('IN PISTA', 900); this.hud.lento = 0; }
+      } else if (e.t === 'giroVeloce') this.hud.giroVeloce(e, race);
+      else if (e.t === 'rilancio') this.hud.message('RILANCIO', 900);
+      else if (e.t === 'reset' && e.car === this.player) { this.hud.message('IN PISTA', 900); this.hud.lento = 0; }
       else if (e.t === 'giroNonValido' && e.car === this.player && race.timeTrial) this.hud.message('GIRO NON VALIDO', 1600);
       else if (e.t === 'avviso' && e.car === this.player) this.hud.message(`LIMITI DELLA PISTA · AVVISO ${e.n}/${e.max || 5}`, 2000);
       else if (e.t === 'penalita') {

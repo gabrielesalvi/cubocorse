@@ -3,11 +3,11 @@
 // Provati e scartati in Cubo Corse il 07-11 (vedi STATO.md): rifinitura laplaciana (segue le corde, +10 s al giro),
 // biarmonico pesato sugli apici e partenza da una linea «corta» (il biarmonico converge sempre alla stessa linea).
 import { profiloIA } from './profili.js';
-import { FRENATA } from './car.js';
+import { modelloVelocita, tettoStrappo, PASSO_STRAPPO } from './velocita.js';
+import { ottimizzaTempo, TEMPO_MINIMO } from './tempominimo.js';
 import { finisci, finisciAPezzi } from '../cedi.js';
 // Traiettoria ideale (curvatura minima a "elastico") + profilo di velocità.
 
-const G = 9.81;
 
 /**
  * Quanta carreggiata usa la traiettoria (centro dell'auto, metri dal bordo esterno del cordolo), dal profilo:
@@ -46,6 +46,7 @@ function* passiTraiettoria(track, spec, { muScale = 1, profilo } = {}) {
       limL[i] = Math.max(0, Math.min(limL[i], track.L.barD[i] - mBar));
     }
   }
+  if (P.pendenzaLimiti) { addolcisciLimite(limR, step, P.pendenzaLimiti); addolcisciLimite(limL, step, P.pendenzaLimiti); }
   const px = track.px, pz = track.pz, nx = track.nx, nz = track.nz;
   const X = (i) => px[i] + nx[i] * off[i];
   const Z = (i) => pz[i] + nz[i] * off[i];
@@ -83,6 +84,66 @@ function* passiTraiettoria(track, spec, { muScale = 1, profilo } = {}) {
       off.set(tmp);
     }
   }
+  // rifinitura: qualche passata dell'elastico a passo 1 sui campioni vicini. Ricuce i sottoreticoli dell'ultima scala
+  // (dente di sega a 8 m) senza staccare la linea dai limiti come fa la media triangolare
+  yield* rifinisci(track, off, limL, limR, P.rifinitura || 0);
+  if (P.tempoMinimo) yield* lineaTempoMinimo(track, spec, off, limL, limR, P, muScale);
+  return { ...profiloLinea(track, spec, off, P, muScale), off, limL, limR };
+}
+
+/**
+ * La forma a tempo minimo si cerca una volta per pista (la prima auto che la chiede, di solito CARS[0] all'asciutto, dietro
+ * il menu) e vale per tutte le auto e per il bagnato: le velocità restano di ogni auto, la forma cambia di pochissimo e
+ * cercarla di nuovo costerebbe ~1 s per auto. Per un'auto più larga (città: limiti dalle barriere) si stringe nei suoi limiti
+ */
+const formaTempoMinimo = new WeakMap();
+function* lineaTempoMinimo(track, spec, off, limL, limR, P, muScale) {
+  const pronta = formaTempoMinimo.get(track);
+  if (pronta && pronta.P === P) {
+    for (let i = 0; i < off.length; i++) off[i] = Math.max(-limL[i], Math.min(limR[i], pronta.off[i]));
+    yield* rifinisci(track, off, limL, limR, 4);
+    return;
+  }
+  yield* ottimizzaTempo(track, spec, off, limL, limR, P, muScale);
+  // le gobbe lasciano ondine corte, e dove la linea si appoggia ai limiti ne copia le irregolarità (in città i muri):
+  // una media su ±media m e qualche passata dell'elastico
+  mediaCorta(off, limL, limR, Math.round(TEMPO_MINIMO.media / track.step));
+  yield* rifinisci(track, off, limL, limR, TEMPO_MINIMO.liscia);
+  formaTempoMinimo.set(track, { P, off: Float64Array.from(off) });
+}
+
+/** media triangolare di semilarghezza K campioni, poi dentro i limiti */
+function mediaCorta(off, limL, limR, K) {
+  if (K < 1) return;
+  const n = off.length, tmp = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let m = 0, w = 0;
+    for (let j = -K; j <= K; j++) { const q = K + 1 - Math.abs(j); m += off[(i + j + n) % n] * q; w += q; }
+    tmp[i] = Math.max(-limL[i], Math.min(limR[i], m / w));
+  }
+  off.set(tmp);
+}
+
+/** passate dell'elastico a passo 1 (campioni vicini): toglie ondine e dente di sega senza staccare la linea dai limiti */
+function* rifinisci(track, off, limL, limR, passate) {
+  const n = track.n, px = track.px, pz = track.pz, nx = track.nx, nz = track.nz;
+  const X = (i) => px[i] + nx[i] * off[i], Z = (i) => pz[i] + nz[i] * off[i];
+  for (let it = 0; it < passate; it++) {
+    if ((it & 15) === 15) yield;
+    for (let i = 0; i < n; i++) {
+      const a = (i - 1 + n) % n, b = (i + 1) % n, a2 = (i - 2 + n) % n, b2 = (i + 2) % n;
+      const mx = (4 * (X(a) + X(b)) - X(a2) - X(b2)) / 6, mz = (4 * (Z(a) + Z(b)) - Z(a2) - Z(b2)) / 6;
+      const want = (mx - px[i]) * nx[i] + (mz - pz[i]) * nz[i];
+      off[i] = Math.max(-limL[i], Math.min(limR[i], off[i] + (want - off[i]) * 0.6));
+    }
+  }
+}
+
+/** dalla linea (spostamenti off dal centro) a curvatura, velocità dell'IA, limite di frenata, direzione */
+export function profiloLinea(track, spec, off, P, muScale = 1, limite = true) {
+  const n = track.n, step = track.step, px = track.px, pz = track.pz, nx = track.nx, nz = track.nz;
+  const X = (i) => px[i] + nx[i] * off[i];
+  const Z = (i) => pz[i] + nz[i] * off[i];
   // curvatura della traiettoria (cerchio per 3 punti a ±8 m)
   const kap = new Float64Array(n);
   const K = Math.max(2, Math.round(8 / step));
@@ -115,8 +176,6 @@ function* passiTraiettoria(track, spec, { muScale = 1, profilo } = {}) {
     const j = (i + 1) % n;
     ds[i] = Math.hypot(X(j) - X(i), Z(j) - Z(i));
   }
-  const extra = {};
-  const prof = speedProfile(track, spec, ks, ds, muScale, P, extra);
   // direzione della traiettoria (yaw) e curvatura con segno, smussata
   const yaw = new Float64Array(n), ksig = new Float64Array(n);
   for (let i = 0; i < n; i++) {
@@ -126,7 +185,32 @@ function* passiTraiettoria(track, spec, { muScale = 1, profilo } = {}) {
     for (let k = -R; k <= R; k++) m += kap[(i + k + n) % n];
     ksig[i] = m / (2 * R + 1);
   }
-  return { off, kappa: ksig, v: prof, inv: extra.inv, ds, limL, limR, yaw };
+  const extra = { ksig, senzaLimite: !limite };
+  const prof = speedProfile(track, spec, ks, ds, muScale, P, extra);
+  return { kappa: ksig, v: prof, inv: extra.inv, ds, yaw };
+}
+
+/** tetto dello strappo laterale (velocita.js tettoStrappo) su tutta la pista: ogni cambio di segno limita ±PASSO_STRAPPO m */
+function limitaStrappo(v, ksig, step, strappo) {
+  const n = v.length, K = Math.max(1, Math.round(PASSO_STRAPPO / step));
+  for (let c = 0; c < n; c++) {
+    const vMax = tettoStrappo(ksig, c, step, strappo);
+    if (vMax === Infinity) continue;
+    for (let j = -K; j <= K; j++) { const q = (c + j + n) % n; if (v[q] > vMax) v[q] = vMax; }
+  }
+}
+
+/**
+ * Un limite che scatta (il cordolo comincia di colpo: +1,1 m in un campione) fa uno scalino nella linea che ci sta
+ * appoggiata, e la linea disegnata fa uno spigolo. Qui il limite può crescere o calare al massimo di `pendenza` metri per
+ * metro di pista: dove scatta in su, la parte nuova arriva gradualmente; non si allarga mai, si stringe soltanto.
+ */
+function addolcisciLimite(lim, step, pendenza) {
+  const n = lim.length, d = pendenza * step;
+  for (let giro = 0; giro < 2; giro++) {
+    for (let i = 0; i < n; i++) { const p = lim[(i - 1 + n) % n] + d; if (lim[i] > p) lim[i] = p; }
+    for (let i = n - 1; i >= 0; i--) { const p = lim[(i + 1) % n] + d; if (lim[i] > p) lim[i] = p; }
+  }
 }
 
 /**
@@ -138,7 +222,9 @@ function* passiTraiettoria(track, spec, { muScale = 1, profilo } = {}) {
  * curva meno frenata): abbassava il limite fino a 25 km/h sotto la velocità a cui l'IA fa davvero quelle curve, cioè
  * rosso senza motivo, e non è rimasto.
  */
-export const LIMITE_LINEA = { frenata: 0.92 };
+export const LIMITE_LINEA = { frenata: 0.92, curva: null };
+// curva: quota dell'aderenza per la velocità in curva del limite (null = quella del profilo dell'IA, 0,9-0,95). In prova
+// (docs/linea-traiettoria.html §3): con 1 il rosso non arriva più nelle curve dove l'auto tiene ancora
 
 /**
  * Profilo di velocità lungo la traiettoria. Con `out` dà anche out.inv, il limite di frenata (04-12): la velocità più
@@ -147,66 +233,28 @@ export const LIMITE_LINEA = { frenata: 0.92 };
  * frenare. Lo usa la traiettoria dinamica (gfx/linea.js). Il profilo dell'IA (il valore restituito) non cambia.
  */
 export function speedProfile(track, spec, kap, ds, muScale = 1, P = profiloIA(track), out = null) {
-  const n = track.n, m = spec.mass;
-  const mu = spec.mu * P.aderenza * muScale, df = spec.df;
-  // curvatura verticale (dossi <0, compressioni >0) su ±10 m
-  const kv = new Float64Array(n);
-  const KV = Math.max(2, Math.round(10 / track.step));
-  for (let i = 0; i < n; i++) {
-    const a = (i - KV + n) % n, b = (i + KV) % n, h = KV * track.step;
-    kv[i] = (track.py[a] - 2 * track.py[i] + track.py[b]) / (h * h);
-  }
-  const kvMin = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    let kvm = 0;
-    for (let k = -KV; k <= KV; k++) kvm = Math.min(kvm, kv[(i + k + n) % n]);
-    kvMin[i] = kvm;
-  }
-  /** velocità massima in curva in ogni punto con l'aderenza mu */
-  const curve = (mu) => {
-    const v = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      const kvm = kvMin[i];
-      const k = Math.abs(kap[i]);
-      // pacchetto 13-11: nei tornanti sotto ~30 m di raggio l'auto arriva a fine sterzo e sottosterza prima del μ pieno
-      // (Gombet della A: 4,4 m di strada, raggio 11 m): aderenza utile ridotta fino a P.stretto sotto i 17 m
-      const STRETTO = P.stretto;
-      const muK = mu * (1 - (1 - STRETTO) * Math.max(0, Math.min(1, (k - 1 / 30) / (1 / 17 - 1 / 30))));
-      const den = m * k - muK * df - muK * m * kvm;
-      let vm = den <= 0 ? 95 : Math.sqrt((muK * m * G) / den);
-      // sui dossi non si decolla troppo: g efficace ≥ 0.45 g
-      // (profilo con salti: true = niente limite, l'IA passa sulle creste a tutta e salta come il giocatore; Gabriele 21-11)
-      if (kvm < 0 && !P.salti) vm = Math.min(vm, Math.sqrt((0.55 * G) / -kvm));
-      // inclinazione trasversale aiuta un poco
-      vm *= 1 + Math.abs(track.bank[i]) * (track.def?.bankIA ?? 0.8);   // Spa: bankIA 0 (pendenza laterale vera, solo disegno)
-      v[i] = Math.min(95, vm);
-    }
-    return v;
-  };
-  /** indietro: frenata con l'aderenza mu e la quota decel. Col cerchio d'attrito (FRENATA in car.js) in curva si frena
-   *  meno: la quota di frenata scende con la tenuta laterale che la curva sta già usando */
+  const M = modelloVelocita(track, spec, muScale, P), n = track.n;
+  const curve = (mu) => { const v = new Float64Array(n); for (let i = 0; i < n; i++) v[i] = M.vCurva(i, Math.abs(kap[i]), mu); return v; };
+  /** indietro: frenata con l'aderenza mu e la quota decel (due giri: la pista è chiusa) */
   const frena = (v, mu, decel) => {
     for (let pass = 0; pass < 2; pass++)
-      for (let ii = n - 1; ii >= 0; ii--) {
-        const i = ii, j = (i + 1) % n;
-        const vj = v[j], aMax = mu * (G + (df * vj * vj) / m);
-        const q = FRENATA.k === 'oggi' ? decel : Math.min(decel, FRENATA.quota(Math.min(1, (vj * vj * Math.abs(kap[j])) / aMax)));
-        const dec = aMax * q + (spec.cd * vj * vj) / m;
-        const lim = Math.sqrt(vj * vj + 2 * dec * ds[i]);
+      for (let i = n - 1; i >= 0; i--) {
+        const j = (i + 1) % n, lim = M.frena(v[j], kap[j], ds[i], mu, decel);
         if (v[i] > lim) v[i] = lim;
       }
     return v;
   };
-  const vCurve = curve(mu);
-  if (out) out.inv = frena(Float64Array.from(vCurve), spec.mu * muScale, LIMITE_LINEA.frenata);
-  const v = frena(vCurve, mu, P.decel);
+  const vCurve = curve(M.mu);
+  if (P.strappo && out?.ksig) limitaStrappo(vCurve, out.ksig, track.step, P.strappo);
+  if (out && !out.senzaLimite) {
+    const vLimite = LIMITE_LINEA.curva == null ? Float64Array.from(vCurve) : curve(spec.mu * muScale * LIMITE_LINEA.curva);
+    out.inv = frena(vLimite, spec.mu * muScale, LIMITE_LINEA.frenata);
+  }
+  const v = frena(vCurve, M.mu, P.decel);
   // avanti: accelerazione
   for (let pass = 0; pass < 2; pass++)
     for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const vi = Math.max(v[i], 5);
-      const acc = Math.min(mu * G * P.accG, (spec.power * P.accP) / (m * vi)) - (spec.cd * vi * vi) / m - track.slope[i] * G;
-      const lim = Math.sqrt(Math.max(0, vi * vi + 2 * Math.max(0.3, acc) * ds[i]));
+      const j = (i + 1) % n, lim = M.accelera(v[i], i, ds[i]);
       if (v[j] > lim) v[j] = lim;
     }
   return v;

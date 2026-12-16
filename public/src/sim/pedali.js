@@ -9,7 +9,8 @@
 //  - il freno di chi guida vince sempre; il gas di chi guida dà gas pieno quando il freno automatico non sta frenando.
 // La fisica è quella di sempre: cambiano solo i valori di gas e freno che arrivano all'auto.
 
-export const PEDALI = { anticipo: 0.55, minimo: 8, prudenza: 0.93, sogliaFreno: 0.8, frenoK: 0.28, gasK: 0.45 };
+// sottosterzo: deriva dell'anteriore (rad) oltre cui il gas automatico si ferma a un filo, come l'IA (profili.js)
+export const PEDALI = { anticipo: 0.55, minimo: 8, prudenza: 0.93, sogliaFreno: 0.8, frenoK: 0.28, gasK: 0.45, sottosterzo: 0.1 };
 
 export class PedaliAutomatici {
   constructor(car, rl) { this.car = car; this.rl = rl; this.ultimo = { vt: 0, frena: false }; }
@@ -53,6 +54,7 @@ export class PedaliAutomatici {
     if (gasAuto) {
       // sotto l'obiettivo gas in proporzione; poco sopra un filo di gas (niente freno motore brusco); più sopra niente
       throttle = e > 0 ? Math.min(1, 0.3 + e * P.gasK) : e > -P.sogliaFreno ? 0.2 * (1 + e / P.sogliaFreno) : 0;
+      if (this.car.slipF > P.sottosterzo && v > 10) throttle = Math.min(throttle, 0.25);
       return { throttle, brake: 0 };
     }
     return { throttle: 0, brake: 0 };

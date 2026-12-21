@@ -4,6 +4,12 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta in 
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## 1.5.0 — 21 dicembre 2026
+
+### Aggiornamenti
+- Quando esce una versione nuova, nel menu compare «È uscita la…» col tasto **Aggiorna**: niente più app da chiudere e riaprire. In gara non compare mai.
+- Novità: la versione appena uscita sta in cima anche se non l'hai ancora, e c'è il tasto «Cerca aggiornamenti».
+
 ## 1.4.0 — 21 dicembre 2026
 
 ### Menu

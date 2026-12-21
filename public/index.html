@@ -52,6 +52,8 @@
         <button class="ico" data-act="impostazioni" aria-label="Impostazioni" title="Impostazioni"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       </div>
     </header>
+    <!-- versione nuova sul sito (src/ui/aggiorna.js) -->
+    <div id="aggiorna" class="hidden" role="status"><span></span><button>Aggiorna</button></div>
     <section class="tessere">
       <button class="tessera" data-foglio="pista"><span class="tic trk" id="tpistaic"></span><span class="ttx"><small id="tpistat">Pista</small><b id="tpista"></b></span><i>›</i></button>
       <button class="tessera" data-foglio="sessione"><span class="tic"><svg viewBox="0 0 24 24"><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></svg></span><span class="ttx"><small>Sessione</small><b id="tsess"></b></span><i>›</i></button>
@@ -294,7 +296,7 @@
     <div class="panel wide">
       <h2>Novità</h2>
       <div id="novtab" class="novtab"></div>
-      <div class="btns"><button data-act="chiudiNovita">Chiudi</button></div>
+      <div class="btns"><button data-act="chiudiNovita">Chiudi</button><button id="bcerca">Cerca aggiornamenti</button></div>
     </div>
   </div>
 

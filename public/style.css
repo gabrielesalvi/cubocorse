@@ -200,6 +200,9 @@ button.link { background: none; border: 1px solid var(--line); color: var(--fg, 
 /* 21-11: versione della pista nei record (tendina se ce n'è più d'una) e pannello «Novità» */
 .novtab { max-width: 760px; font-size: 15px; line-height: 1.45; }
 .novtab .nov-intro p { color: var(--mut); margin: 0 0 10px; }
+/* i pulsanti restano in vista anche col testo lungo: «Aggiorna» non deve stare in fondo allo scorrimento */
+#novita .panel { padding-bottom: 0; }
+#novita .btns { position: sticky; bottom: 0; margin-top: 0; padding: 10px 0 14px; background: #10131a; }
 .novtab details { border-top: 1px solid var(--line); padding: 8px 0; }
 .novtab summary { cursor: pointer; font: 800 italic 22px var(--cond); letter-spacing: .02em; }
 .novtab h4 { margin: 12px 0 4px; font: 700 14px var(--cond); text-transform: uppercase; letter-spacing: .08em; color: #ffd23f; }
@@ -439,6 +442,11 @@ button.ico svg { width: 24px; height: 24px; }
 #menu .mtop button.link { margin: 0; height: 40px; padding: 0 12px; }
 #menu button.link.minstalla { border-color: rgba(255,210,63,.6); color: #ffd23f; }
 /* tessere */
+/* barra «È uscita la versione nuova»: in alto sopra l'auto, sotto il velo dei pannelli */
+#aggiorna { position: absolute; z-index: 5; top: var(--hh); left: calc(var(--sx) + var(--tw) + var(--p)); right: var(--dx); width: fit-content; margin: 0 auto;
+  display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 18px; border-radius: 999px; background: rgba(12,14,19,.92); border: 1px solid var(--acc2); }
+#aggiorna span { font: 700 18px var(--cond); white-space: nowrap; }
+#aggiorna button { height: 40px; margin: 0; padding: 0 18px; border-radius: 999px; background: var(--acc2); color: #14161b; font: 800 italic 19px var(--cond); }
 #menu .tessere { position: absolute; left: var(--sx); top: var(--hh); width: var(--tw); display: flex; flex-direction: column; gap: clamp(6px, 1.4vh, 12px); }
 #menu .tessera { display: flex; align-items: center; gap: 12px; height: var(--th); padding: 0 14px; text-align: left; border-radius: 16px; background: rgba(12,14,19,.8); backdrop-filter: blur(6px); }
 #menu .tessera:hover { border-color: rgba(255,255,255,.35); background: rgba(22,25,32,.85); }

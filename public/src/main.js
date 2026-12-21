@@ -26,6 +26,7 @@ import { MondoPacchetto, elencoPacchetti, INFO_PACCHETTO, qualitaAutoCS } from '
 import { Vetrina } from './ui/vetrina.js';
 import { caricaVersioni, versionePista, chiaveRecord } from './ui/versioni.js';   // 21-11: versioni delle piste
 import { mostraNovita, novitaDaMostrare } from './ui/novita.js';
+import { Aggiornamenti } from './ui/aggiorna.js';
 import { VERSIONE } from './versione.js';
 import { avviaMisura } from './ui/misura.js';
 import { RegistroCali } from './ui/cali.js';   // 24-11: ?fps=1, registro dei cali di fotogrammi (tasto K)   // 22-11 fase 2a: ?misura=1, prestazioni sul telefono
@@ -190,6 +191,7 @@ class App {
     // 21-11: versione del gioco in alto nel menu; le novità si aprono da sole una volta dopo ogni aggiornamento
     const bv = $id('bnovita'); if (bv) bv.textContent = `Novità · v${VERSIONE.replace(/-pre$/, ' (in arrivo)')}`;
     const bv2 = $id('bnovita2'); if (bv2) bv2.textContent = `Novità · versione ${VERSIONE.replace(/-pre$/, ' (in arrivo)')}`;
+    this.aggiornamenti = new Aggiornamenti(() => this.mode === 'menu' && !this.misura);
     if (novitaDaMostrare() && !Q.get('misura')) this.apriNovita();
     preparaApp(VERSIONE);
     preparaProve({ cali: (on) => { this.cali = on ? new RegistroCali(this) : null; } });
@@ -805,6 +807,7 @@ class App {
     this.setupRace(false);
     this.recordMenu();
     this.controllaPosizioni?.();
+    this.aggiornamenti.controlla();
   }
 
   // ---------------------------------------------------------------- record
@@ -834,18 +837,22 @@ class App {
 
   // ---------------------------------------------------------------- 11-12: comunicazioni
   /** record del mondo battuti: pallino sul trofeo (record da guardare), sulla campanella (messaggi non letti) e sui circuiti.
-   *  I record si riscaricano ogni 2 minuti mentre si è nel menu (e quando si torna sulla pagina) */
+   *  I record si riscaricano ogni 2 minuti mentre si è nel menu (e quando si torna sulla pagina); insieme si guarda se è
+   *  uscita una versione nuova del gioco */
   avviaComunicazioni() {
     COM.quando((nuovi) => this.aggiornaComunicazioni(nuovi));
     $id('comsvuota').onclick = () => { COM.svuota(); this.listaComunicazioni(); };
     const scarica = () => {
-      if (this.mode !== 'menu' || !MON.server() || document.visibilityState !== 'visible') return;
+      if (this.mode !== 'menu' || document.visibilityState !== 'visible') return;
+      this.aggiornamenti.controlla();
+      if (!MON.server()) return;
       MON.recordMondiali(true).then(() => this.recordMenu()).catch(() => {});
       this.controllaPosizioni();
       this.mandaCoda();
     };
     setInterval(scarica, 120000);
     document.addEventListener('visibilitychange', scarica);
+    this.aggiornamenti.controlla();
     this.controllaPosizioni();
     this.aggiornaComunicazioni([]);
   }
@@ -915,7 +922,12 @@ class App {
   }
 
   /** pannello «Novità» (CHANGELOG.md) */
-  apriNovita() { const el = $id('novtab'); if (!el) return; mostraNovita(el); UI.showScreen('novita', true); }
+  apriNovita() {
+    const el = $id('novtab'); if (!el) return;
+    this.aggiornamenti.apriPannello();
+    mostraNovita(el).then((nuova) => { if (nuova) this.aggiornamenti.proponi(nuova); });
+    UI.showScreen('novita', true);
+  }
 
   /**
    * all'arrivo: storico subito; il record (se il giro migliore pulito entra nei primi 10) chiede le iniziali

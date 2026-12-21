@@ -4,6 +4,7 @@
 // Qui niente DOM all'avvio del modulo: lo importa anche il server (attraverso nomi.js).
 
 import { pulisciNome } from './record.js';
+import { apriGhost, CANALI, CANALI_VECCHI } from '../sim/ghostdati.js';
 import { unisci } from '../sim/statistiche.js';
 
 const KEY = 'cubo-corse-mondiale-v1', KEY_URL = 'cubo-corse-classifica-url';
@@ -208,7 +209,7 @@ export async function recordMondiali(forza = false) {
   if (!forza && _record && Date.now() - _recordT < 60000) return _record;
   const r = (await chiama('GET', '/record')).record, out = Object.create(null);    // senza prototipo: la pista «__proto__» resta una chiave
   for (const [pista, m] of Object.entries(r && typeof r === 'object' ? r : {})) {
-    const voce = (x) => (x && typeof x === 'object' && numero(x.tempo) != null ? { tempo: numero(x.tempo), nome: pulisciNome(x.nome), comando: testo(x.comando), auto: testo(x.auto) } : undefined);
+    const voce = (x) => (x && typeof x === 'object' && numero(x.tempo) != null ? { tempo: numero(x.tempo), nome: pulisciNome(x.nome), comando: testo(x.comando), auto: testo(x.auto), livery: livrea(x.livery) } : undefined);
     out[pista] = { gara: voce(m?.gara), tempo: voce(m?.tempo) };
   }
   _record = out; _recordT = Date.now();
@@ -225,13 +226,15 @@ export async function posizioni() {
 /** record già scaricati (senza aspettare), o null */
 export const recordInCache = () => _record;
 
-/** ghost da sfidare: tipo 'campione' | 'sopra' | 'mio' | 'pos' (con pos). → { tempo, nome, pos, specId, specIdx, livery, dati, modalita } */
+/** ghost da sfidare: tipo 'campione' | 'sopra' | 'mio' | 'pos' (con pos). → { tempo, nome, pos, specId, specIdx, livery, canali, dati, modalita }
+ *  (canali: 11 con gas e freno, 9 nei ghost vecchi; sim/ghostdati.js) */
 export async function ghostMondo({ pista, modalita = 'tempo', tipo = 'campione', pos = 1 }) {
-  const g = idGiocatore() || '', base = `/ghost?pista=${encodeURIComponent(pista)}&modalita=${encodeURIComponent(modalita)}`;
+  const g = idGiocatore() || '', base = `/ghost?pista=${encodeURIComponent(pista)}&modalita=${encodeURIComponent(modalita)}&canali=${CANALI}`;
   const r = await chiama('GET', tipo === 'mio' ? `${base}&mio=1&g=${g}` : tipo === 'sopra' ? `${base}&sopra=1&g=${g}` : `${base}&pos=${tipo === 'campione' ? 1 : intero(pos)}`);
-  const dati = Array.isArray(r.dati) && r.dati.every(Number.isFinite) ? r.dati : [];
+  const gh = apriGhost(r.canali === CANALI ? { canali: CANALI, dati: r.dati } : r.dati);
+  const [canali, dati] = gh && gh.dati.every(Number.isFinite) ? [gh.canali, gh.dati] : [CANALI_VECCHI, []];
   return { tempo: numero(r.tempo), nome: pulisciNome(r.nome), pos: intero(r.pos), comando: testo(r.comando), auto: testo(r.auto), specId: testo(r.specId), specIdx: intero(r.specIdx),
-    livery: intero(r.livery), data: testo(r.data), modalita: r.modalita === 'gara' ? 'gara' : 'tempo', dati };
+    livery: intero(r.livery), data: testo(r.data), modalita: r.modalita === 'gara' ? 'gara' : 'tempo', canali, dati };
 }
 
 // ------------------------------------------------------------------ 30-11 notte: statistiche del pilota
@@ -257,7 +260,10 @@ function intero(x) { const v = numero(x); return v == null ? null : Math.trunc(v
 function testo(x, n = 60) { return x === null || x === undefined ? '' : String(x).slice(0, n); }
 function lista(x) { return Array.isArray(x) ? x.filter((y) => (y && typeof y === 'object') || typeof y === 'string') : []; }
 function numeri(x, n = 12) { return Array.isArray(x) ? x.slice(0, n).map(numero) : []; }
-const riga = (r) => ({ pos: intero(r.pos), nome: pulisciNome(r.nome), tempo: numero(r.tempo), comando: testo(r.comando), auto: testo(r.auto), meteo: testo(r.meteo), data: testo(r.data), mio: !!r.mio, ghost: !!r.ghost });
+const riga = (r) => ({ pos: intero(r.pos), nome: pulisciNome(r.nome), tempo: numero(r.tempo), comando: testo(r.comando), auto: testo(r.auto), meteo: testo(r.meteo), data: testo(r.data), mio: !!r.mio, ghost: !!r.ghost,
+  livery: livrea(r.livery), specId: testo(r.specId, 20) });
+/** indice della livrea (sim/race.js LIVREE) o null */
+function livrea(x) { const v = intero(x); return v != null && v >= 0 && v < 64 ? v : null; }
 /** risposta di /tempo e /sessione */
 const esito = (r) => ({ sessione: intero(r.sessione), giri: intero(r.giri), migliorato: !!r.migliorato, tempo: numero(r.tempo), pos: intero(r.pos), totale: intero(r.totale),
   nascosto: !!r.nascosto, doppione: !!r.doppione, verifica: !!r.verifica, ...(r.rifiutato ? { rifiutato: testo(r.rifiutato, 120) } : {}) });

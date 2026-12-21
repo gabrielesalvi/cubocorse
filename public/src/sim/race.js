@@ -293,7 +293,7 @@ export class Race {
       if (this.started && !car.finished && car === this.player) { const v = car.speed; car.odo = (car.odo || 0) + v * dt; car.tGuida = (car.tGuida || 0) + dt; if (v > (car.vmax || 0)) car.vmax = v; }
       if (car === this.player && car.lap > 0 && !car.finished && (this._recK++ % 4 === 0)) {
         const L = tr.length;
-        this._rec.push([this.time - car.lapStart, car.dist - (car.lap - 1) * L, car.x, car.y, car.z, car.yaw, car.pitch, car.roll + (car.bankRoll || 0), car.delta || 0]);
+        this._rec.push([this.time - car.lapStart, car.dist - (car.lap - 1) * L, car.x, car.y, car.z, car.yaw, car.pitch, car.roll + (car.bankRoll || 0), car.delta || 0, car.throttle || 0, car.brake || 0]);
       }
       // distanza (svolta)
       let ds = car.proj.s - sPrev;

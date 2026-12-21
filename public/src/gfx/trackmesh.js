@@ -23,10 +23,51 @@ function vnoise(x, z) {
   const a = hash2(xi, zi), b = hash2(xi + 1, zi), c = hash2(xi, zi + 1), d = hash2(xi + 1, zi + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
+/** tinta della cima delle colonne di terreno per bioma (0 erba, 1 erba secca, 2 terra, 3 lastricato, 4 sabbia, 5 scogli,
+ *  6 sottobosco, 7 prato fresco), sopra la trama del suolo; la usa anche il plastico dei record */
+export const TINTE_SUOLO = [
+  [0.95, 1.0, 0.92], [1.18, 1.08, 0.72], [1.25, 0.95, 0.75], [1, 1, 1], [1.2, 1.12, 0.92], [0.55, 0.55, 0.58],
+  [0.6, 0.74, 0.5], [0.88, 1.02, 0.8],
+];
+
 export function fbm(x, z, oct = 4) {
   let s = 0, a = 0.5, f = 1, n = 0;
   for (let i = 0; i < oct; i++) { s += a * vnoise(x * f, z * f); n += a; a *= 0.5; f *= 2.03; }
   return s / n;
+}
+
+/** quota "naturale" del paesaggio lontano dalla pista `id` (anche per il plastico della pagina dei record) */
+export function quotaNaturale(id, x, z, T = null, TL = null) {
+  if (T) {
+    // Spa: LiDAR (10 m entro 470 m dalla pista, poi 60 m fino a 2 km)
+    let h = quotaGriglia(T, x, z);
+    if (Number.isNaN(h)) h = quotaGriglia(TL, x, z);
+    return Number.isNaN(h) ? 0 : h;
+  }
+  if (id === 'colline') {
+    const n = fbm(x / 420 + 3.1, z / 420 + 7.7, 4);
+    const ridge = fbm(x / 160, z / 160, 3);
+    let h = 4 + n * 48 + ridge * 8;
+    // lago dentro la Curva del Lago
+    const lx = -305 * 1.45, lz = 62 * 1.45;
+    const d = Math.hypot((x - lx) / 1.3, z - lz);
+    h -= 26 * (1 - smoothstep(40, 95, d));
+    return h;
+  }
+  if (id === 'porto') {
+    if (mare(id, x, z)) return -7;
+    let h = 2.2 + Math.max(0, (-z - 30) * 0.075) + fbm(x / 120, z / 120) * 4;
+    // collina sopra la galleria
+    const d = Math.hypot((x + 140) / 1.6, z + 205);
+    h += 24 * (1 - smoothstep(30, 140, d));
+    return h;
+  }
+  // monza: parco quasi piano
+  return 4 + fbm(x / 300, z / 300, 3) * 10;
+}
+/** mare di Porto Azzurro: a sud del lungomare, darsena fra le banchine a ovest */
+export function mare(id, x, z) {
+  return id === 'porto' && (z > 14 + Math.sin(x / 90) * 3 || (x < -620 && z > -120));
 }
 
 /**
@@ -200,40 +241,8 @@ export class TrackWorld {
   }
 
   /** quota "naturale" del paesaggio lontano dalla pista */
-  natural(x, z) {
-    const id = this.track.id;
-    if (this.T) {
-      // Spa: LiDAR (10 m entro 470 m dalla pista, poi 60 m fino a 2 km)
-      let h = quotaGriglia(this.T, x, z);
-      if (Number.isNaN(h)) h = quotaGriglia(this.TL, x, z);
-      return Number.isNaN(h) ? 0 : h;
-    }
-    if (id === 'colline') {
-      const n = fbm(x / 420 + 3.1, z / 420 + 7.7, 4);
-      const ridge = fbm(x / 160, z / 160, 3);
-      let h = 4 + n * 48 + ridge * 8;
-      // lago dentro la Curva del Lago
-      const lx = -305 * 1.45, lz = 62 * 1.45;
-      const d = Math.hypot((x - lx) / 1.3, z - lz);
-      h -= 26 * (1 - smoothstep(40, 95, d));
-      return h;
-    }
-    if (id === 'porto') {
-      if (this.isSea(x, z)) return -7;
-      let h = 2.2 + Math.max(0, (-z - 30) * 0.075) + fbm(x / 120, z / 120) * 4;
-      // collina sopra la galleria
-      const d = Math.hypot((x + 140) / 1.6, z + 205);
-      h += 24 * (1 - smoothstep(30, 140, d));
-      return h;
-    }
-    // monza: parco quasi piano
-    return 4 + fbm(x / 300, z / 300, 3) * 10;
-  }
-  isSea(x, z) {
-    if (this.track.id !== 'porto') return false;
-    // mare a sud del lungomare, darsena fra le banchine a ovest
-    return z > 14 + Math.sin(x / 90) * 3 || (x < -620 && z > -120);
-  }
+  natural(x, z) { return quotaNaturale(this.track.id, x, z, this.T, this.TL); }
+  isSea(x, z) { return mare(this.track.id, x, z); }
 
   heightAt(x, z) {
     const f = this.info(x, z);
@@ -712,10 +721,7 @@ export class TrackWorld {
         biome[j * W + i] = bm;
       }
     this.terrainGrid = { x0, z0, W, H, R, hq, biome };
-    const tints = [
-      [0.95, 1.0, 0.92], [1.18, 1.08, 0.72], [1.25, 0.95, 0.75], [1, 1, 1], [1.2, 1.12, 0.92], [0.55, 0.55, 0.58],
-      [0.6, 0.74, 0.5], [0.88, 1.02, 0.8],
-    ];
+    const tints = TINTE_SUOLO;
     // Spa: pendii veri e ripidi, tanti gradini: i fianchi restano d'erba (più scura), la terra solo sotto la pista
     const sideTint = this.T ? [0.7, 0.78, 0.6] : [0.62, 0.48, 0.36];
     // costruisci per blocchi (frustum culling)

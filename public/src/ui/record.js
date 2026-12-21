@@ -137,12 +137,19 @@ const fmt = (t) => {
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const METEO_ICONA = { sereno: '☀', nuvoloso: '☁', pioggia: '☂' };
 
+/** distacco dal primo: «+0.412», oltre il minuto «+1:02.345»; vuoto per il primo e per i tempi mancanti */
+export function distacco(tempo, primo) {
+  const d = tempo - primo;
+  if (!Number.isFinite(d) || d < 0.0005) return '';                   // lo stesso tempo (anche con gli arrotondamenti)
+  return `+${d >= 60 ? fmt(d) : d.toFixed(3)}`;
+}
+
 /** tabella dei record in stile cabinato; `evidenzia` = indice della riga appena inserita */
 export function htmlBoard(b, evidenzia = -1, righe = MAX_BOARD) {
   if (!b.length) return '<p class="rec-vuoto">Ancora nessun record. Il primo giro pulito è tuo.</p>';
   const ord = ['1°', '2°', '3°', '4°', '5°', '6°', '7°', '8°', '9°', '10°'];
   return `<table class="rec-tab">${b.slice(0, righe).map((r, i) => `<tr class="${i === evidenzia ? 'nuovo' : ''}${i === 0 ? ' primo' : ''}">
-    <td class="r">${ord[i]}</td><td class="n">${esc(String(r.nome || '').toLocaleLowerCase('it'))}</td><td class="t">${fmt(r.tempo)}</td><td class="c">${iconaComando(r.comando)}</td>
+    <td class="r">${ord[i]}</td><td class="n">${esc(String(r.nome || '').toLocaleLowerCase('it'))}</td><td class="t">${fmt(r.tempo)}</td><td class="g">${distacco(r.tempo, b[0].tempo)}</td><td class="c">${iconaComando(r.comando)}</td>
     <td class="a">${esc(r.auto || '')}</td><td class="m" title="${esc(r.meteo || '')}">${METEO_ICONA[r.meteo] || ''}</td><td class="d" title="${esc(r.gioco ? `Cubo Corse ${r.gioco}` : 'prima della 1.0')}">${esc((r.data || '').slice(0, 10))}</td></tr>`).join('')}</table>`;
 }
 
@@ -150,10 +157,11 @@ export function htmlBoard(b, evidenzia = -1, righe = MAX_BOARD) {
  *  primi. `evidenzia` = evidenzia la tua riga (record appena mandato) */
 export function htmlMondiale(c, evidenzia = false, sfida = false) {
   if (!c.righe.length) return '<p class="rec-vuoto">Ancora nessun tempo nel mondo su questa pista. Il primo giro pulito è tuo.</p>';
+  const primo = c.righe[0].pos === 1 ? c.righe[0].tempo : NaN;
   const riga = (r) => `<tr class="${r.mio ? 'mio' : ''}${r.mio && evidenzia ? ' nuovo' : ''}${r.pos === 1 ? ' primo' : ''}">
-    <td class="r">${r.pos}°</td><td class="n">${esc(r.nome)}</td><td class="t">${fmt(r.tempo)}</td><td class="c">${iconaComando(r.comando)}</td>
+    <td class="r">${r.pos}°</td><td class="n">${esc(r.nome)}</td><td class="t">${fmt(r.tempo)}</td><td class="g">${distacco(r.tempo, primo)}</td><td class="c">${iconaComando(r.comando)}</td>
     <td class="a">${esc(r.auto || '')}</td><td class="m" title="${esc(r.meteo || '')}">${METEO_ICONA[r.meteo] || ''}</td><td class="d">${esc((r.data || '').slice(0, 10))}</td>${sfida ? `<td class="sf">${r.ghost && !r.mio ? `<button class="sfida" data-pos="${r.pos}" title="Sfida il ghost di ${esc(r.nome)} in time trial">Sfida</button>` : ''}</td>` : ''}</tr>`;
-  const fuori = c.mio && !c.righe.some((r) => r.mio) ? `<tr class="sep"><td colspan="${sfida ? 8 : 7}">…</td></tr>${riga(c.mio)}` : '';
+  const fuori = c.mio && !c.righe.some((r) => r.mio) ? `<tr class="sep"><td colspan="${sfida ? 9 : 8}">…</td></tr>${riga(c.mio)}` : '';
   return `<table class="rec-tab mondo">${c.righe.map(riga).join('')}${fuori}</table><div class="rec-tot">${c.totale} ${c.totale === 1 ? 'pilota' : 'piloti'} nel mondo</div>`;
 }
 

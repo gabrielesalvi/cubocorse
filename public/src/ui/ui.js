@@ -152,8 +152,10 @@ export function buildMenu(settings, tracks, cb, mondi) {
     $('varianti').querySelectorAll('.vr').forEach((b) => b.onclick = () => scegli(b.dataset.id));
     aggiornaRecordVarianti();
     aggiornaNovitaPista();
-    if (pac) seg('versione', t.versioni.map((v) => [v.k, `${v.k} · ${v.nome}`, v.descrizione]), 'versione');
-    else $('versione').innerHTML = '<button disabled class="unica">Versione unica</button>';
+    // con una versione sola (la A è nascosta) non c'è niente da scegliere
+    const piuVersioni = pac && t.versioni.length > 1;
+    $('versione').classList.toggle('hidden', !piuVersioni);
+    if (piuVersioni) seg('versione', t.versioni.map((v) => [v.k, `${v.k} · ${v.nome}`, v.descrizione]), 'versione');
     $('tpistaic').innerHTML = outlineSVG(t.outline);
     $('tpista').textContent = t.nome;
     atmosfera();
@@ -273,8 +275,9 @@ export function buildMenu(settings, tracks, cb, mondi) {
     $('tatm').textContent = `${M.ORE[settings.ora]?.nome || ''} · ${M.METEO[settings.meteo]?.nome || ''}`;
   };
   $('menu').addEventListener('click', () => requestAnimationFrame(riassunti));
-  // pannelli da destra: uno per tessera (pista, sessione, atmosfera, record)
-  document.querySelectorAll('#menu [data-foglio]').forEach((b) => { b.onclick = () => apriFoglio(b.dataset.foglio); });
+  // un pannello per tessera, al centro sopra l'auto; la colonna resta in vista: un'altra tessera cambia pannello, la stessa
+  // lo chiude
+  document.querySelectorAll('#menu [data-foglio]').forEach((b) => { b.onclick = () => apriFoglio(foglioAperto() === b.dataset.foglio ? null : b.dataset.foglio); });
   // impostazioni: categorie a sinistra
   document.querySelectorAll('#impostazioni .cat').forEach((b) => { b.onclick = () => categoria(b.dataset.cat); });
   $('go').onclick = () => cb.go();
@@ -282,15 +285,22 @@ export function buildMenu(settings, tracks, cb, mondi) {
   riassunti();
 }
 
-/** pannello del menu che entra da destra (null = chiude) */
+/** pannello del menu, al centro sopra l'auto (null = chiude); la sua tessera nella colonna si accende */
 export function apriFoglio(nome) {
   const prima = foglioAperto();
   document.querySelectorAll('#menu .foglio').forEach((f) => f.classList.toggle('aperto', f.dataset.f === nome));
+  document.querySelectorAll('#menu .tessera').forEach((t) => t.classList.toggle('aperta', t.dataset.foglio === nome));
   $('menu').classList.toggle('con-foglio', !!nome);
   // 27-11: la pista si costruisce quando si chiude il pannello Pista, non a ogni tocco (sul telefono laggava)
   if (prima === 'pista' && nome !== 'pista') $('menu').dispatchEvent(new Event('pista-scelta'));
 }
 export const foglioAperto = () => document.querySelector('#menu .foglio.aperto')?.dataset.f || null;
+
+/** LB/RB del controller nel menu: il pannello della tessera prima o dopo (da chiuso, il primo o l'ultimo) */
+export function cambiaFoglio(d) {
+  const nomi = [...document.querySelectorAll('#menu .tessera')].map((t) => t.dataset.foglio), k = nomi.indexOf(foglioAperto());
+  apriFoglio(nomi[k < 0 ? (d > 0 ? 0 : nomi.length - 1) : (k + d + nomi.length) % nomi.length]);
+}
 
 /** parte delle impostazioni in vista (la stessa nel menu e nella pausa) */
 export function categoria(cat) {
@@ -364,7 +374,7 @@ export class HUD {
   constructor() {
     this.el = {
       pos: $('hpos'), lap: $('hlap'), laps: $('hlaps'), cur: $('hcur'), best: $('hbest'), last: $('hlast'),
-      corner: $('hcorner'), msg: $('hmsg'), board: $('hboard'), spd: $('hspd'), gear: $('hgear'), rev: $('hrev'), lights: $('lights'), cam: $('cam'),
+      corner: $('hcorner'), msg: $('hmsg'), board: $('hboard'), spd: $('hspd'), gear: $('hgear'), rev: $('hrev'), gas: $('hgas'), freno: $('hfreno'), lights: $('lights'), cam: $('cam'),
     };
     this.mm = $('minimap').getContext('2d');
     this.msgT = 0;
@@ -456,6 +466,12 @@ export class HUD {
     L.classList.toggle('go', n < 0);
     [...L.children].forEach((c, i) => c.classList.toggle('on', n > 0 && i < n));
   }
+  /** barrette di gas e freno: quanto è premuto ogni pedale (anche quando lo preme il gas o il freno automatico) */
+  pedali(player) {
+    const e = this.el, g = Math.round(Math.max(0, Math.min(1, player.throttle || 0)) * 50) / 50, f = Math.round(Math.max(0, Math.min(1, player.brake || 0)) * 50) / 50;
+    if (g !== this._gas) { this._gas = g; e.gas.style.transform = `scaleY(${g})`; }
+    if (f !== this._freno) { this._freno = f; e.freno.style.transform = `scaleY(${f})`; }
+  }
   update(dt, race, player, track) {
     const e = this.el;
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) e.msg.classList.remove('on'); }
@@ -539,6 +555,7 @@ export class HUD {
     const rv = Math.max(0, Math.min(1, (player.rpm - 1300) / (8300 - 1300)));
     e.rev.style.width = `${rv * 100}%`;
     e.rev.parentElement.classList.toggle('limit', player.rpm > 8100);
+    this.pedali(player);
     const cn = track.cornerAt(player.proj.s) || '';
     if (cn !== this._corner) { this._corner = cn; e.corner.textContent = cn; }
     // classifica (4 volte al secondo)

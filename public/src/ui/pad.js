@@ -186,10 +186,13 @@ export class Pad {
       N.t += dt;
       if (N.t > (N.rip ? 0.11 : 0.38)) { N.t = 0; N.rip++; spostaFuoco(dir); }
     }
-    const x = b(0), o = b(1);
+    const x = b(0), o = b(1), lb = b(4), rb = b(5);
     if (x && !N.x) { const el = fuocoCorrente(); if (el) attiva(el); else spostaFuoco('giu'); }
     if (o && !N.o) this.onIndietro && this.onIndietro();
-    N.x = x; N.o = o;
+    // dorsali: pannello prima / dopo (menu principale)
+    if (lb && !N.lb && this.onPannello) this.onPannello(-1);
+    if (rb && !N.rb && this.onPannello) this.onPannello(1);
+    N.x = x; N.o = o; N.lb = lb; N.rb = rb;
   }
 
   // ------------------------------------------------------------------ vibrazione

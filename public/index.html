@@ -37,7 +37,7 @@
     <div id="loadmsg">Preparo la pista…</div>
   </div>
 
-  <!-- menu principale (26-11: «Garage» — riepilogo a tessere, l'auto al centro, un pannello da destra per ogni scelta) -->
+  <!-- menu principale (26-11: «Garage» — riepilogo a tessere, l'auto al centro, un pannello al centro per ogni scelta) -->
   <pre id="perf" class="hidden"></pre>
   <div id="specchio" class="specchio hidden"></div>
   <div id="menu" class="screen">
@@ -77,7 +77,7 @@
       </div>
     </section>
 
-    <!-- pannelli che entrano da destra -->
+    <!-- pannelli al centro, sopra l'auto: uno per tessera, più le comunicazioni -->
     <div class="velo-f" data-act="chiudiFoglio"></div>
     <aside class="foglio largo" data-f="pista">
       <div class="ft"><h3>Pista</h3><button class="ico" data-act="chiudiFoglio" aria-label="Chiudi">✕</button></div>
@@ -232,6 +232,7 @@
       <div id="hscia" class="scia"><span>SCIA</span><i><em></em></i></div>
       <div class="spd"><b id="hspd">0</b><small>km/h</small></div>
       <div class="gear" id="hgear">N</div>
+      <div class="pedali" aria-hidden="true"><i class="freno"><em id="hfreno"></em></i><i class="gas"><em id="hgas"></em></i></div>
     </div>
     <div id="lights" class="lights hidden"><i></i><i></i><i></i><i></i><i></i></div>
     <div id="cam" class="camlabel"></div>
@@ -320,8 +321,7 @@
       <label>Esposizione <input type="range" id="pexp" min="40" max="200" value="100" /></label>
       <label class="solo-voxel">Filtro <select id="pfilter"></select></label>
       <label class="check"><input type="checkbox" id="phud" checked /> Nascondi auto avversarie</label>
-      <button id="psave" class="go">Salva foto (PNG)</button>
-      <button id="pexit">Torna in gara (P)</button>
+      <div class="pazioni"><button id="psave" class="go">Salva foto (PNG)</button><button id="pexit">Torna in gara (P)</button></div>
     </div>
   </div>
 

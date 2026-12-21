@@ -45,6 +45,9 @@ function apri(cali) {
       <p style="margin:14px 0 6px"><b>Misura delle prestazioni</b>: l'IA guida da sola su tutte le piste, alla fine una tabella da copiare.
         ${o.misura ? 'È già programmata o in corso.' : ''}</p>
       ${o.misura ? `<button id="prove-misura-ferma" style="${secondario}">Ferma la misura</button>` : `<button id="prove-misura" style="${bottone}">Avvia la misura</button>`}
+      <p style="margin:14px 0 6px"><b>Classifica finta</b>: ${o.classificaFinta === '1' ? 'accesa' : 'spenta'}. Nella pagina dei record piloti e tempi
+        inventati al posto della classifica mondiale, per vedere com'è con tanta gente.</p>
+      <button id="prove-finta" style="${o.classificaFinta === '1' ? secondario : bottone}">${o.classificaFinta === '1' ? 'Spegni la classifica finta' : 'Accendi la classifica finta'}</button>
       <div style="margin-top:16px;text-align:right"><button id="prove-chiudi" style="${secondario}">Chiudi</button></div></div>`;
     el.querySelector('#prove-chiudi').onclick = () => el.remove();
     el.querySelector('#prove-cali').onclick = () => {
@@ -57,6 +60,11 @@ function apri(cali) {
       const p = leggiProve(); p.misura = '1'; scriviProve(p);
       try { localStorage.removeItem(CHIAVE_MISURA); } catch { /* niente */ }   // una misura nuova, non la ripresa di una vecchia
       location.reload();
+    };
+    el.querySelector('#prove-finta').onclick = () => {
+      const p = leggiProve();
+      if (p.classificaFinta === '1') delete p.classificaFinta; else p.classificaFinta = '1';
+      scriviProve(p); disegna();
     };
     const ferma = el.querySelector('#prove-misura-ferma');
     if (ferma) ferma.onclick = () => { togliMisura(); disegna(); };

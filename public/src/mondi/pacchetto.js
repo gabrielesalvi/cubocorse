@@ -347,15 +347,25 @@ export async function elencoPacchetti() {
       const C = await (await fetch(`${BASE}${p.id}/circuito.json`, { cache: 'no-cache' })).json();
       const P = C.asse.punti, outline = [];
       for (let i = 0; i < P.length; i += 3) outline.push([P[i][0], -P[i][1]]);
+      // asse dal traguardo nelle coordinate della fisica (x, quota, −nord), larghezza tipica delle B (pagina dei record)
+      const i0 = Math.round((C.partenza?.traguardo_s || 0) / C.asse.passo_m) % P.length, larg = (C.regole?.pista_b_max_m || 13) * 0.85, centro = [];
+      for (let k = 0; k < P.length; k += 3) { const q = P[(i0 + k) % P.length]; centro.push([q[0], q[2], -q[1], larg]); }
+      // confini dei settori (inizio del 2° e del 3°) e curve come punti (x, z) della fisica, per la telemetria
+      const punto = (sA) => { const q = P[((Math.round(sA / C.asse.passo_m) % P.length) + P.length) % P.length]; return [q[0], -q[1]]; };
+      const settoriPunti = (C.settori || []).slice(1).map((st) => punto(st.da));
+      const curvePunti = (C.curve || []).map((c) => [`${c.numero} ${c.nome}`, ...punto((c.da + c.a) / 2)]);
       // nome per il menu: «Roncacircuit · Nenni» = circuito · variante (il tracciato senza variante è il «Classico»)
       const circuitoNome = NOMI_CIRCUITI[p.circuito] || C.nome.replace(/^Circuito cittadino di /, '').replace(/ · .*$/, '');
       const v0 = (C.variante?.nome || 'Classico').replace(/^Variante /i, ''), variante = v0[0].toUpperCase() + v0.slice(1);
+      // la versione A (strade vere com'erano) non si usa più: fuori dal menu e dai record dove c'è anche la B
+      const tutte = Object.keys(C.versioni), nascoste = tutte.length > 1 ? tutte.filter((k) => k === 'A') : [];
       out.push({
         id: p.id, mondo: 'pacchetto', nome: `${circuitoNome} · ${variante}`, nomeLungo: `${circuitoNome} · ${variante}`,
         circuito: p.circuito, circuitoNome, variante, curve: C.curve.length,
         sottotitolo: `Cittadino · ${C.curve.length} curve · Circuit Studio`,
         lunghezza: P.length * C.asse.passo_m, outline,
-        versioni: Object.entries(C.versioni).map(([k, v]) => ({ k, nome: v.nome, descrizione: v.descrizione })),
+        versioni: Object.entries(C.versioni).filter(([k]) => !nascoste.includes(k)).map(([k, v]) => ({ k, nome: v.nome, descrizione: v.descrizione })),
+        nascoste, centro, settoriPunti, curvePunti,
       });
     } catch (e) { console.warn('pacchetto', p.id, e); }
   }

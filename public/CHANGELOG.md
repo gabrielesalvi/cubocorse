@@ -4,6 +4,33 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta in 
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## 1.4.0 — 21 dicembre 2026
+
+### Menu
+- I pannelli Pista, Sessione e Atmosfera si aprono sopra l'auto, attaccati alle voci e tutti della stessa misura; le voci restano in vista e quella aperta si accende.
+- Un clic su un'altra voce cambia pannello, sulla stessa lo chiude; col controller LB e RB passano da un pannello all'altro.
+- Via le versioni A dei circuiti cittadini.
+- Pausa del time trial: solo «Termina la sessione».
+
+### In gara
+- Accanto alla marcia due barrette, freno e gas: si riempiono quanto premi il pedale.
+
+### Time trial
+- Il ghost ora si ricorda anche quanto davi gas e quanto frenavi, punto per punto.
+
+### Telefono
+- Modalità foto: il pannello sta nello schermo, i cursori scorrono e «Salva foto» e «Torna in gara» restano sempre in vista.
+
+### Record
+- **Telemetria**: dal tuo personale (in alto a destra), la mappa del giro con dove dai gas e dove freni, e i grafici di velocità, pedali e sterzo. Cursore col mouse, col dito o sulla mappa, zoom sui settori, play per rivedere il giro.
+- Il plastico della pista vera su un'isola volante: tracciato, cordoli, vie di fuga, edifici, boschi e tribune dove sono.
+- L'auto del giro più veloce lo rifà sul plastico: si naviga come nell'editor di Circuit Studio, fino alla pista vera; play/pausa, velocità, mirino per seguirla.
+- Il re della pista in grande, col suo tempo e la sfida al suo ghost; in classifica oro, argento, bronzo e il pillolino del colore dell'auto.
+- Classifica a pagine da dieci col re sempre in cima; Gara e Time trial sono due schede della classifica.
+- Sul plastico di Porto Azzurro, Colline, Monza e Spa c'è tutto lo scenario del gioco: palazzi, yacht, vigne, casali, tribune, alberi.
+- Ogni variante è un circuito a sé nell'elenco: tipo di circuito, lunghezza, curve, P1 e il suo tempo.
+- Giro più veloce in viola, come in gara; distacchi dal primo in classifica e nei tuoi giri.
+
 ## 1.3.1 — 16 dicembre 2026
 
 ### In gara

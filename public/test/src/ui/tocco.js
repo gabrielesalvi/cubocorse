@@ -401,9 +401,9 @@ const CHIAVE_AVVISO_HOME = 'cubo-corse-avviso-home';
  * con «apri in Safari»)
  */
 export function preparaApp(versione) {
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(`sw.js?v=${encodeURIComponent(versione + '-c8f9a13')}`).catch((e) => console.warn('service worker', e));
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(`sw.js?v=${encodeURIComponent(versione + '-d25232f')}`).catch((e) => console.warn('service worker', e));
   document.body.classList.toggle('come-app', COME_APP);
-  const header = document.querySelector('#menu header');
+  const header = document.querySelector('#barra .icone');
   if (!header || COME_APP) return;
   addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -411,7 +411,7 @@ export function preparaApp(versione) {
     if (!b) {
       b = document.createElement('button'); b.id = 'binstalla'; b.className = 'link minstalla'; b.textContent = 'Installa l\'app';
       b.title = 'Cubo Corse sulla schermata Home: si apre a schermo intero e funziona anche senza rete';
-      const rif = header.querySelector('.mnovita'); (rif ? rif.parentNode : header).insertBefore(b, rif);   // 26-11: i pulsanti stanno in .mtop
+      header.prepend(b);
     }
     b.onclick = async () => { try { e.prompt(); await e.userChoice; } catch { /* niente */ } b.remove(); };
   });
@@ -424,9 +424,23 @@ export function preparaApp(versione) {
       ? `<span>Per giocare a <b>schermo intero</b>: apri questa pagina <b>in Safari</b> (menu <b>···</b> → <b>Apri in Safari</b> o <b>Apri nel browser</b>), poi tocca <b>Condividi</b> ${condividi} e <b>Aggiungi alla schermata Home</b>.</span><button aria-label="Chiudi">✕</button>`
       : `<span>Per giocare a <b>schermo intero</b>: tocca <b>Condividi</b> ${condividi} e poi <b>Aggiungi alla schermata Home</b>. Se non lo vedi, apri prima la pagina in Safari.</span><button aria-label="Chiudi">✕</button>`;
     d.querySelector('button').onclick = () => { d.remove(); try { localStorage.setItem(CHIAVE_AVVISO_HOME, '1'); } catch { /* niente */ } };
-    header.after(d);
+    document.querySelector('#menu .m-avvisi').append(d);
   }
 }
+
+const VERTICALE = matchMedia('(orientation: portrait) and (pointer: coarse)');
+/** avviso «Gira lo schermo» (#ruota, lo mostra il CSS): col pulsante dove il browser sa girare da solo (Android), anche
+ *  con la rotazione bloccata. verticale() viene chiamata quando si gira in verticale: la gara va in pausa */
+export function avvisoRuota(verticale) {
+  VERTICALE.addEventListener('change', () => { if (VERTICALE.matches) verticale(); });
+  const b = document.querySelector('#ruota button');
+  b.hidden = IPHONE || IPAD || !screen.orientation?.lock || !document.documentElement.requestFullscreen;
+  b.onclick = async () => {
+    try { if (!document.fullscreenElement && !COME_APP) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); }
+    catch { b.hidden = true; }
+  };
+}
+export const inVerticale = () => VERTICALE.matches;
 
 /** Android nel browser: al VIA schermo intero e blocco in orizzontale (su iPhone Safari non si può: serve l'app sulla Home) */
 export function schermoIntero() {

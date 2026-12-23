@@ -12,13 +12,14 @@
 import * as REC from './record.js';
 import * as MON from './mondiale.js';
 import { fmt, outlineSVG } from './ui.js';
-import { storiaPista, chiaveRecord, versionePista } from './versioni.js';
+import { storiaPista, chiaveRecord } from './versioni.js';
 import { elencoGhost, caricaGhost } from '../gfx/ghost.js';
 import { CARS } from '../sim/car.js';
-import { PORTO, COLLINE } from '../sim/tracks.js';
 import { LIVREE } from '../sim/race.js';
 import { PalcoRecord } from './palco.js';
 import * as FINTA from './classificafinta.js';
+import { mostraSelettore, tempiSelettore, nomiPista, curveDi, km } from './menu/selettore.js';
+import { primo, tempo } from './menu/primati.js';
 import { Giro, giroRicostruito } from './giro.js';
 import { profilo, daRecupero } from './profilo/profilo.js';
 import { chiediProfilo } from './profilo/modulo.js';
@@ -36,32 +37,12 @@ const { iconaModalita } = REC;
 const MODI = { gara: 'Gara', tempo: 'Time trial' };
 const PER_PAGINA = 10;
 const METEO = { sereno: '☀', nuvoloso: '☁', pioggia: '☂' };
-const km = (m) => `${(m / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} km`;
 /** livrea della riga (indice in LIVREE) o null: dà i colori al tassellino */
 const livreaDi = (r) => (Number.isInteger(r?.livery) ? LIVREE[r.livery] || null : null);
 const css = (n) => `#${n.toString(16).padStart(6, '0')}`;
-/** circuito e variante di una pista («Roncacircuit», «Nenni»; Monza senza variante) */
-const nomiPista = (p) => (p.mondo === 'pacchetto' ? { circuito: p.circuitoNome || p.nome, variante: p.variante || '' } : { circuito: p.nome, variante: '' });
-const pidDi = (p) => (p.mondo === 'voxel' ? p.id : `${p.id}-${p.versioni.at(-1).k}`);
 const ddmm = (d) => (d ? `${d.slice(8, 10)}-${d.slice(5, 7)}` : '');
 /** pillolino verticale coi colori dell'auto del tempo (base e secondo colore della livrea); a righe grigie se non si sa */
 const tassello = (r) => { const L = livreaDi(r); return `<i class="rp-tassello${L ? '' : ' ignoto'}"${L ? ` style="--c1:${css(L.base)};--c2:${css(L.sec)}"` : ''}></i>`; };
-// curve: i pacchetti le hanno contate; per le piste a cubetti quelle numerate dei circuiti veri, le nominate degli altri
-const CURVE = { monza: 11, spa: 19, porto: PORTO.curve?.length, colline: COLLINE.curve?.length };
-const curveDi = (p) => p.curve || CURVE[p.id] || null;
-/** che pista è: vera (rifatta dai dati del circuito), originale (inventata), sulle strade vere (inventata su una mappa reale);
- *  e se è un cittadino o un autodromo */
-const TIPI = {
-  vero: { nome: 'Reale', titolo: 'Circuito reale, rifatto dai dati veri', ic: '<path d="M4 21V4h12l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' },
-  originale: { nome: 'Originale', titolo: 'Circuito originale, inventato', ic: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' },
-  mappa: { nome: 'Mappa reale', titolo: 'Inventato sulle strade vere di un paese', ic: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' },
-  citta: { nome: 'Cittadino', titolo: 'Circuito cittadino', ic: '<path d="M3 21V9l5-3v15M8 21V4h8v17M16 21v-9l5 2v7M2 21h20M11 8h2M11 12h2M11 16h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' },
-  autodromo: { nome: 'Autodromo', titolo: 'Autodromo permanente', ic: '<path d="M7 5h10a5 5 0 010 10h-3l-3 4H7a5 5 0 010-10h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="7" cy="14" r="1.4" fill="currentColor"/>' },
-};
-const VERI = new Set(['monza', 'spa']);
-const tipoDi = (p) => (p.mondo === 'pacchetto' ? 'mappa' : VERI.has(p.id) ? 'vero' : 'originale');
-const genereDi = (p) => (p.mondo === 'pacchetto' || /^Cittadino/.test(p.sottotitolo || '') ? 'citta' : 'autodromo');
-const icona = (k) => `<span class="rp-tipo" title="${TIPI[k].titolo}"><svg viewBox="0 0 24 24" aria-hidden="true">${TIPI[k].ic}</svg><small>${TIPI[k].nome}</small></span>`;
 
 export class PaginaRecord {
   /** app = Cubo Corse (piste, settings, avviaSfida, apriStorico) */
@@ -166,55 +147,24 @@ export class PaginaRecord {
     const { circuito, variante } = nomiPista(t);
     const S = this.palcoEl.querySelector('.rp-sopra');
     S.innerHTML = `<div class="rp-sx">
-        <div class="rp-riga"><button class="rp-indietro" aria-label="Indietro">‹</button><span class="rp-occhiello">Record</span></div>
         <button class="rp-scegli${nuovo(this.app.piste.some((p) => p !== t && COM.novitaTraccia(p)))}" aria-expanded="false" title="Tutti i circuiti"><b>${esc(circuito)}</b>${variante ? `<em>${esc(variante)}</em>` : ''}<i>▾</i></button>
         <div class="rp-info">${km(t.lunghezza)}${curveDi(t) ? ` · ${curveDi(t)} curve` : ''} · <span title="Versione della pista: quando cambia in un modo che sposta i tempi, la classifica riparte">${storia.length > 1 ? `<select class="rp-vp">${[...storia].reverse().map((e) => `<option value="${e.v}" ${e.v === v ? 'selected' : ''}>pista v${e.v}${e.v === att ? '' : data(e.dal)}</option>`).join('')}</select>` : `pista v${att}`}</span></div>
         ${t.mondo === 'pacchetto' && t.versioni.length > 1 ? `<div class="seg rp-ver">${t.versioni.map((x) => `<button data-v="${x.k}" class="${x.k === verSel ? 'sel' : ''}${nuovo(COM.novitaTraccia(t, { ver: x.k }))}" title="${esc(x.descrizione || '')}">Versione ${x.k}</button>`).join('')}</div>` : ''}
-      </div>
-      <div class="rp-dx"><button class="rp-apilota">Il tuo profilo</button></div>`;
+      </div>`;
     const q = (s) => S.querySelector(s), qa = (s) => S.querySelectorAll(s);
-    q('.rp-indietro').onclick = () => this.chiudi();
-    q('.rp-apilota').onclick = () => this.app.apriProfilo();
     q('.rp-scegli').onclick = () => this.apriElenco();
     qa('.rp-ver button').forEach((b) => { b.onclick = () => { this.sel.ver = b.dataset.v; this.v = null; this.scriviIndirizzo(); this.render(); }; });
     const vp = q('.rp-vp'); if (vp) { vp.onchange = () => { this.v = +vp.value; this.render(); }; vp.onkeydown = (e) => e.stopPropagation(); }
   }
 
-  /** l'elenco di tutte le piste (ogni variante è una pista a sé), a schede, col P1 di ognuna nella modalità scelta */
+  /** l'elenco di tutte le piste (ogni variante è una pista a sé), a schede, coi primi di gara e time trial */
   apriElenco() {
-    const box = this.palcoEl.querySelector('.rp-scelta'), nuovo = (b) => (b ? ' nuovo' : ''), t = this.traccia();
-    box.innerHTML = `<div class="rp-scelta-testa"><h3>Scegli il circuito</h3><button class="ico rp-scelta-chiudi" aria-label="Chiudi">✕</button></div>
-      <div class="rp-carte">${this.app.piste.map((p) => {
-        const { circuito, variante } = nomiPista(p);
-        const c = curveDi(p);
-        return `<button class="rp-voce${p === t ? ' sel' : ''}${nuovo(COM.novitaTraccia(p))}" data-t="${esc(p.id)}" data-pk="${esc(chiaveRecord(pidDi(p), versionePista(pidDi(p))))}">
-          <span class="rp-voce-tipi">${icona(tipoDi(p))}${icona(genereDi(p))}</span>
-          <span class="rp-voce-mappa">${outlineSVG(p.outline)}</span><b>${esc(circuito)}</b><em>${esc(variante)}</em>
-          <span class="rp-voce-dati"><span><small>Lunghezza</small>${km(p.lunghezza)}</span><span><small>Curve</small>${c ?? '—'}</span></span>
-          <span class="rp-voce-re"></span></button>`;
-      }).join('')}</div>`;
-    box.classList.remove('hidden');
+    const box = this.palcoEl.querySelector('.rp-scelta'), piste = this.app.piste;
+    mostraSelettore(box, { piste, scelta: this.traccia(), chiudi: () => this.chiudiElenco(), scelto: (p) => { this.chiudiElenco(); this.scegliPista(p); } });
     // con l'elenco aperto sotto non si vede altro (classifica, personale, giri): solo i circuiti
     this.el.classList.add('con-elenco'); this.el.scrollTop = 0;
     this.palcoEl.querySelector('.rp-scegli').setAttribute('aria-expanded', 'true');
-    box.querySelector('.rp-scelta-chiudi').onclick = () => this.chiudiElenco();
-    box.querySelectorAll('.rp-voce').forEach((b) => {
-      b.onclick = () => { this.chiudiElenco(); this.scegliPista(this.app.piste.find((y) => y.id === b.dataset.t)); };
-    });
-    box.querySelector('.rp-voce.sel')?.focus();
-    this.reElenco(box);
-  }
-  /** il P1 di ogni pista nelle schede dell'elenco (mondo, se no il dispositivo): riquadro P1, colore dell'auto, nome, tempo */
-  async reElenco(box) {
-    let mondo = null;
-    if (FINTA.attiva()) mondo = FINTA.recordFinti(this.app.piste.map((p) => ({ pista: p, pk: chiaveRecord(pidDi(p), versionePista(pidDi(p))) })));
-    else try { mondo = MON.server() ? await MON.recordMondiali() : null; } catch { /* senza: il dispositivo */ }
-    box.querySelectorAll('.rp-voce').forEach((b) => {
-      const r = mondo?.[b.dataset.pk]?.[this.modalita] || REC.board(b.dataset.pk, this.modalita)[0];
-      b.querySelector('.rp-voce-re').innerHTML = r
-        ? `<span class="rp-p1">P1</span>${tassello(r)}<span class="rp-p1-nome">${esc(String(r.nome || 'Tu'))}</span><span class="rp-p1-t">${fmt(r.tempo)}</span>`
-        : '<span class="rp-p1 vuoto">P1</span><i>trono libero</i>';
-    });
+    if (MON.server() && !FINTA.attiva()) MON.recordMondiali().then(() => { if (this.elencoAperto) tempiSelettore(box, piste); }).catch(() => { /* senza: il dispositivo */ });
   }
 
   /** sotto il palco: a destra la classifica, a sinistra il tuo personale e i tuoi giri; piede */
@@ -342,14 +292,23 @@ export class PaginaRecord {
   mostraRe(daMondo = this.daMondo) {
     this.daMondo = daMondo;
     const r = this.righe?.[0]?.pos === 1 ? this.righe[0] : null, box = this.palcoEl.querySelector('.rp-re');
-    if (!r) { box.innerHTML = '<div class="rp-re-occ"><span class="rp-p1 vuoto">P1</span>Trono libero</div><div class="rp-re-vuoto">Il primo giro pulito ti mette la corona.</div>'; return; }
+    if (!r) { box.innerHTML = `<div class="rp-re-occ"><span class="rp-p1 vuoto">P1</span>${MODI[this.modalita]}</div><div class="rp-re-vuoto">Il primo giro pulito ti mette la corona.</div>`; this.altroPrimo(box); return; }
     const det = [esc(r.auto || ''), REC.iconaComando(r.comando), METEO[r.meteo] || '', esc(ddmm(r.data))].filter(Boolean).join('<span class="pt">·</span>');
     const sfidabile = daMondo && r.ghost && !r.mio;
-    box.innerHTML = `<div class="rp-re-occ"><span class="rp-p1">P1</span>Giro più veloce</div>
+    box.innerHTML = `<div class="rp-re-occ"><span class="rp-p1">P1</span>${MODI[this.modalita]}</div>
       <div class="rp-re-nome">${tassello(r)}<b>${esc(String(r.nome || 'Tu'))}</b></div>
       <div class="rp-re-t">${fmt(r.tempo)}</div><div class="rp-re-det">${det}</div>
       ${sfidabile ? `<button class="rp-re-sfida go">Sfida il suo ghost</button>` : r.mio ? '<div class="rp-re-tuo">Il record è tuo</div>' : ''}`;
     const b = box.querySelector('.rp-re-sfida'); if (b) b.onclick = () => this.sfidaPos(1);
+    this.altroPrimo(box);
+  }
+  /** sotto il re, il primo dell'altra modalità: toccandolo si passa alla sua classifica */
+  altroPrimo(box) {
+    const m = this.modalita === 'gara' ? 'tempo' : 'gara', t = this.traccia();
+    if (!primo(this.pk(), m, t)) return;
+    const b = document.createElement('button'); b.className = `rp-altro m-tempo ${m}`; b.title = `Classifica ${MODI[m]}`; b.innerHTML = tempo(this.pk(), m, t);
+    b.onclick = () => { this.modalita = m; this.scriviIndirizzo(); this.render(); };
+    box.append(b);
   }
   /** sfida il ghost del pilota in posizione `pos` (nella classifica finta i ghost non ci sono) */
   sfidaPos(pos) {

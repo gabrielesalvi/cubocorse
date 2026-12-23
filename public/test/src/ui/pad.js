@@ -320,13 +320,18 @@ export class Pad {
 const SEL = 'button, .card, .carc, .sw, summary, input[type=range], select';
 function schermoAttivo() {
   // 26-11: conferma, novità e impostazioni sopra il resto; nel menu, il pannello aperto da destra
-  for (const id of ['conferma', 'padcfg', 'storico', 'novita', 'impostazioni', 'results', 'pause', 'profilopag', 'menu']) {
+  for (const id of ['conferma', 'padcfg', 'storico', 'novita', 'impostazioni', 'results', 'pause', 'profilopag', 'recordpag', 'menu']) {
     const el = document.getElementById(id);
-    if (el && el.classList.contains('show')) return (id === 'menu' && el.querySelector('.foglio.aperto')) || (id === 'profilopag' && el.querySelector('.atlante, .benvenuto, .guarda')) || el;
+    if (el && el.classList.contains('show')) return (id === 'menu' && el.querySelector('.foglio.aperto, .rp-scelta:not(.hidden), .m-spiega')) || (id === 'recordpag' && el.querySelector('.rp-scelta:not(.hidden)')) || (id === 'profilopag' && el.querySelector('.atlante, .benvenuto, .guarda')) || el;
   }
   const ph = document.getElementById('photo');
   if (ph && !ph.classList.contains('hidden')) return ph;
   return null;
+}
+/** i comandi da percorrere: la schermata attiva e, se è una di quelle del menu, la barra in alto */
+function comandi(s) {
+  const barra = ['menu', 'recordpag', 'profilopag', 'impostazioni'].includes(s.id) ? document.getElementById('barra') : null;
+  return [...(barra ? barra.querySelectorAll(SEL) : []), ...s.querySelectorAll(SEL)].filter(visibile);
 }
 function visibile(el) {
   if (el.disabled) return false;
@@ -339,7 +344,7 @@ function visibile(el) {
 }
 export function fuocoCorrente() {
   const s = schermoAttivo(), a = document.activeElement;
-  return s && a && s.contains(a) && a.matches(SEL) ? a : null;
+  return s && a && a.matches(SEL) && (s.contains(a) || comandi(s).includes(a)) ? a : null;
 }
 function metti(el) {
   document.querySelectorAll('.padfocus').forEach((x) => x.classList.remove('padfocus'));
@@ -368,7 +373,7 @@ function spostaFuoco(dir) {
       return;
     }
   }
-  const tutti = [...s.querySelectorAll(SEL)].filter(visibile);
+  const tutti = comandi(s);
   if (!tutti.length) return;
   if (!cur) {
     // primo spostamento: la scelta già fatta (circuito selezionato) o il pulsante principale
@@ -398,7 +403,7 @@ function attiva(el) {
   if (el.matches('input[type=range], select')) return;
   el.click();
   // il clic può aver ricostruito il contenuto: ritrova un elemento vicino se quello è sparito
-  requestAnimationFrame(() => { if (!document.body.contains(el)) metti(null); else metti(el); });
+  requestAnimationFrame(() => { metti(document.body.contains(el) ? el : fuocoCorrente()); });
 }
 addEventListener('pointerdown', () => document.querySelectorAll('.padfocus').forEach((x) => x.classList.remove('padfocus')), true);
 

@@ -1,6 +1,7 @@
 // Coppe delle gare, salvate nel browser: { piste: { id: { pos, tempo, data } }, pulite: vittorie a difficile senza penalità }.
 // Per ogni pista resta il risultato migliore. Le gare fatte prima non contano: non si sapeva da dove si partiva.
 import { MEDAGLIE, giriCoppa } from './sblocchi.js';
+import { PISTE } from './tracciati.js';
 
 const KEY = 'cubo-corse-coppe-v1';
 /** { piste, pulite }: i valori che non tornano si scartano */
@@ -14,8 +15,16 @@ export function coppe() {
 
 /** a difficile, con le penalità attive: la base sia della coppa sia del badge «Senza macchia» */
 const seria = (race) => !race.timeTrial && race.opt.difficulty === 'difficile' && race.penLimiti && race.penContatti && race.cars.length > 1;
-/** la gara vale per la coppa? Tutti gli avversari, partenza da ultimo, almeno 15 km, penalità e danni attivi */
-export const valeCoppa = (race) => seria(race) && race.danniReali && race.cars.length === 10 && race.opt.grid === 'ultimo' && race.laps >= giriCoppa(race.track.length);
+/** metri del giro di gara: nell'elenco delle piste c'è quello della strada, che sui circuiti cittadini è un po' diverso */
+export const metriGiro = (id, altrimenti) => PISTE.find((p) => p.id === id)?.L ?? altrimenti;
+/** le condizioni della coppa una per una, come le legge il giocatore: [testo, rispettata] */
+export function condizioniCoppa({ diff, nAuto, grid, danni, penLimiti, penContatti, laps }, metri) {
+  const g = giriCoppa(metri);
+  return [['Avversari difficili', diff === 'difficile'], [`Almeno 15 km: qui ${g} giri`, laps >= g], ['10 auto in gara', nAuto === 10], ['Partenza da ultimo', grid === 'ultimo'],
+    ['Danni meccanici', danni === 'meccanici'], ['Penalità per limiti e contatti', !!(penLimiti && penContatti)]];
+}
+/** la gara vale per la coppa? Le stesse condizioni che il menu mostra prima del VIA */
+export const valeCoppa = (race) => !race.timeTrial && condizioniCoppa({ diff: race.opt.difficulty, nAuto: race.cars.length, grid: race.opt.grid, danni: race.danniReali ? 'meccanici' : 'estetici', penLimiti: race.penLimiti, penContatti: race.penContatti, laps: race.laps }, race.track.length).every((x) => x[1]);
 
 /** gara finita al posto `pos` (1 = primo; null = non finita), con le penalità già nel tempo e nella classifica */
 export function segnaGara(pista, race, auto, pos, data = new Date().toISOString()) {

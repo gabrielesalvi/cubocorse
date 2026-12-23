@@ -23,7 +23,7 @@ export async function preparaMio() {
 }
 /** la foto sta in una variabile di stile: l'HUD si riscrive 4 volte al secondo e un <img> nuovo ogni volta lampeggerebbe */
 export function mostraMio() { const u = salvata(profilo()); pronta = !!u; if (u) document.documentElement.style.setProperty('--casco-mio', `url(${u})`); }
-const SAGOMA = '<svg class="casco" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14a9 9 0 0 1 18-1.500l-2 7H7l-4-2z" fill="currentColor" opacity=".45"/></svg>';
+export const SAGOMA = '<svg class="casco" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14a9 9 0 0 1 18-1.500l-2 7H7l-4-2z" fill="currentColor" opacity=".45"/></svg>';
 /** casco del giocatore, o una sagoma se non c'è ancora la foto */
 export const cascoMio = () => (pronta ? '<i class="casco mio"></i>' : SAGOMA);
 /** casco di un'auto in gara (car.pilota = posto in PILOTI) */

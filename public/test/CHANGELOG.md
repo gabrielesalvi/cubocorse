@@ -1,10 +1,17 @@
 # Novità di Cubo Corse
 
-Le novità di ogni versione, per chi gioca. La versione del gioco è scritta in alto a destra nel menu.
+Le novità di ogni versione, per chi gioca. La versione del gioco è scritta nelle impostazioni, alla voce Info.
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
 ## Non ancora pubblicato
+
+### Menu nuovo
+- La tua auto ti aspetta in griglia sulla pista scelta: girala col dito o col mouse, cambiala con le frecce accanto al nome.
+- Pista con la mappetta e i due record, gara e time trial; per cambiarla c'è lo stesso selettore della pagina dei record.
+- Giri, avversari e regole stanno sopra il VIA, che ti dice se la gara vale per la coppa. Il «?» spiega le condizioni e le imposta tutte.
+- Corri, Record, profilo, audio e impostazioni sono in una barra uguale dappertutto. Ora e meteo si cambiano in basso a sinistra.
+- Pausa e risultati a tutto schermo, nello stesso stile. Le Novità sono nelle impostazioni, alla voce Info.
 
 ### Il tuo profilo
 - Pagina del profilo, dal pulsante col casco in alto nel menu: medaglie, coppe, badge e statistiche. Prende il posto di «Il tuo pilota».
@@ -27,8 +34,12 @@ e quella di prima resta consultabile dalla tendina dei record.
 - Nelle esse veloci di Porto Azzurro e Spa restano in traiettoria invece di allargarsi.
 - La traiettoria disegnata passa più vicina ai cordoli interni a Monza e Spa; a Porto Azzurro è nuova, più dritta nelle esse.
 
+### Record
+- In ogni scheda e sotto al primo ci sono i record di gara e time trial, col casco e la sigla di chi li ha fatti.
+- La mappa 3D si muove dalla parte sinistra dello schermo; a destra, dove c'è il record, si scorre la pagina.
+
 ### Telefono
-- Nel menu i pannelli tornano come prima: Pista a tutto schermo, Sessione e Atmosfera a destra per tutta l'altezza. Si legge meglio.
+- Se lo tieni in verticale compare «Gira lo schermo». Se lo giri in verticale mentre corri, la gara va in pausa.
 - In gara: tempi più grandi, posizione e giro sulla stessa riga.
 - Coi danni meccanici, sotto i pulsanti in alto c'è la sagoma dell'auto coi colori dei danni.
 - Pedali nuovi: si accendono quando li premi e si riempiono quanto sono premuti, anche col gas o il freno automatico.

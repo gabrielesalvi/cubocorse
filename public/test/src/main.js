@@ -28,14 +28,14 @@ import * as UI from './ui/ui.js';
 import { Pad, PadSchermata, nomeController } from './ui/pad.js';
 import { MondoVoxel, PISTE_VOXEL, elencoVoxel, INFO_VOXEL } from './mondi/voxel.js';
 import { MondoPacchetto, elencoPacchetti, INFO_PACCHETTO, qualitaAutoCS } from './mondi/pacchetto.js';
-import { Vetrina } from './ui/vetrina.js';
+import { Menu } from './ui/menu/menu.js';
 import { caricaVersioni, versionePista, chiaveRecord } from './ui/versioni.js';   // 21-11: versioni delle piste
 import { mostraNovita, novitaDaMostrare } from './ui/novita.js';
 import { Aggiornamenti } from './ui/aggiorna.js';
 import { VERSIONE } from './versione.js';
 import { avviaMisura } from './ui/misura.js';
 import { RegistroCali } from './ui/cali.js';   // 24-11: ?fps=1, registro dei cali di fotogrammi (tasto K)   // 22-11 fase 2a: ?misura=1, prestazioni sul telefono
-import { Telefono, preparaApp, schermoIntero, DISPOSITIVO_TOCCO } from './ui/tocco.js';
+import { Telefono, preparaApp, schermoIntero, avvisoRuota, inVerticale, DISPOSITIVO_TOCCO } from './ui/tocco.js';
 import { leggiProve, preparaProve } from './ui/prove.js';       // 22-11 fase 2b-2d: comandi del telefono, app sulla Home
 
 const STEP = 1 / 120;
@@ -169,8 +169,8 @@ class App {
     this.input.telefono = this.telefono;
     this.padUI = new PadSchermata(this.pad, $id('padcfg'), { chiudi: () => this.padUI.chiudi(), toast: (m) => UI.toast(m, 2400) });
     this.pad.onIndietro = () => this.indietroPad();
-    // LB/RB: solo col menu principale in vista e nient'altro sopra
-    this.pad.onPannello = (d) => { if (this.mode === 'menu' && document.querySelectorAll('.screen.show').length === 1 && !this.padUI.aperta) UI.cambiaFoglio(d); };
+    // LB/RB: l'auto prima e dopo, solo con la schermata di partenza in vista e nient'altro sopra
+    this.pad.onPannello = (d) => { if (this.menu.vista === 'casa' && document.querySelectorAll('.screen.show').length === 1 && !this.padUI.aperta && !UI.foglioAperto()) this.menu.fai(`auto:${d}`); };
     this.pad.onCollega = (nome) => UI.toast(`Controller collegato: ${nome}`, 2400);
     this.pad.onScollega = () => {
       UI.toast('Controller scollegato', 3000);
@@ -179,23 +179,20 @@ class App {
     this.hud = new UI.HUD();
     this.clock = 0;
     this.acc = 0;
-    try { this.vetrina = new Vetrina($id('vetrina')); } catch (e) { console.warn('vetrina', e); }
-    this._menuArg = [{ change: (k) => this.onSetting(k), go: () => this.go() }, { voxel: INFO_VOXEL, pacchetto: INFO_PACCHETTO }];
-    UI.buildMenu(s, this.piste, ...this._menuArg);
+    const mondi = { voxel: INFO_VOXEL, pacchetto: INFO_PACCHETTO };
+    this.impostazioni = UI.creaImpostazioni(s, () => this.pista(), (k) => this.onSetting(k), mondi);
+    this.menu = new Menu(this, mondi);
     this.paginaRec = new PaginaRecord(this);
-    $id('menu').addEventListener('pista-scelta', () => this.prepara());
     this.bindKeys();
     this.bindPanels();
     this.bindFoto();
     UI.showScreen('loading', false);
     UI.showScreen('menu', true);
     this.mode = 'menu';
-    this.aggiornaVetrina();
     this.recordMenu();
     this.linkStudio();
     this.preparaProfilo();
-    // 21-11: versione del gioco in alto nel menu; le novità si aprono da sole una volta dopo ogni aggiornamento
-    const bv = $id('bnovita'); if (bv) bv.textContent = `Novità · v${VERSIONE.replace(/-pre$/, ' (in arrivo)')}`;
+    // 21-11: versione del gioco nelle impostazioni; le novità si aprono da sole una volta dopo ogni aggiornamento
     const bv2 = $id('bnovita2'); if (bv2) bv2.textContent = `Novità · versione ${VERSIONE.replace(/-pre$/, ' (in arrivo)')}`;
     this.aggiornamenti = new Aggiornamenti(() => this.mode === 'menu' && !this.misura);
     if (novitaDaMostrare() && !Q.get('misura')) this.apriNovita();
@@ -274,12 +271,13 @@ class App {
           if (this._prep === job) this.statoCarico(p, `${t.nome}: ${m.replace(/…$/, '')}`);
         }, (tr) => buildRacingLineAsync(tr, CARS[0]));
         if (job.annullato) throw ANNULLATO;
-        // 27-11: traiettorie dell'IA e del giocatore a pezzi adesso, non tutte insieme in setupRace (vetrina ferma 1-2 s)
+        // 27-11: traiettorie dell'IA e del giocatore a pezzi adesso, non tutte insieme in setupRace (menu fermo 1-2 s)
         job.tempi.push([performance.now(), 'traiettorie']);
         if (this._prep === job) this.statoCarico(0.97, `${t.nome}: preparo gli avversari`);
         await preparaLinee(res.track, [...this.autoIA(M).map((k) => CARS[k]), CARS[s.car] || CARS[0]], M.wet || 0, { spec: CARS[0], rl: res.rl });
         if (job.annullato) throw ANNULLATO;
         job.tempi.push([performance.now(), 'shader']);
+        this.menu.scena.aggiungiLuce(M);
         try { await M.compilaAsync(); } catch (e) { console.warn('shader', e); }
         if (job.annullato) throw ANNULLATO;
         await cedi();
@@ -325,10 +323,11 @@ class App {
     M.canvas.classList.remove('attesa');
     M.canvas.id = 'gl';
     this.recordMenu();
+    this.menu.pistaPronta();
     if (vecchio) this.butta(vecchio);
   }
 
-  /** 27-11: il mondo vecchio si chiude a pezzi, dopo che il nuovo è al suo posto (prima: 1-2 s di vetrina ferma) */
+  /** 27-11: il mondo vecchio si chiude a pezzi, dopo che il nuovo è al suo posto (prima: 1-2 s di menu fermo) */
   async butta(W) {
     W.canvas.classList.add('attesa'); W.canvas.id = '';
     await cedi();
@@ -341,23 +340,8 @@ class App {
    *  solo le sue tre auto; il giocatore sceglie quella che vuole */
   autoIA(W) { return CARS.map((c, k) => (c.modello === (W.tipo === 'voxel' ? 'voxel' : 'lowpoly') ? k : -1)).filter((k) => k >= 0); }
 
-  /** pulsante VIA e riga di stato del menu durante il caricamento dietro il menu; senza argomenti = pronto */
-  statoCarico(p, msg) {
-    const b = $id('go'), st = $id('mstato');
-    if (!b) return;
-    const carica = p !== undefined;
-    b.classList.toggle('carica', carica);
-    b.querySelector('.go-barra').style.width = carica ? `${Math.round(Math.min(1, p) * 100)}%` : '0';
-    // 27-11 (Gabriele): «PARTO APPENA È PRONTA…» non ci stava nel tastone → testo corto con la percentuale
-    b.querySelector('.go-testo').textContent = carica && this._viaInAttesa ? `SI PARTE · ${Math.round(Math.min(1, p) * 100)}%` : 'VIA!';
-    if (st) st.textContent = carica ? msg || '' : '';
-  }
-
-  /** auto scelta nella vetrina del menu */
-  aggiornaVetrina() {
-    const s = this.settings;
-    this.vetrina?.mostra(CARS[s.car] || CARS[0], LIVREE[s.livery] || LIVREE[0], s.stileAuto);
-  }
+  /** a che punto è la pista che si prepara dietro il menu (0–1); senza argomenti = pronta */
+  statoCarico(p, msg = '') { this.carico = p ?? null; this.caricoTesto = msg; this.menu.avanza(); }
 
   /** «Apri nello Studio» (solo da Tailscale) per i circuiti di Circuit Studio */
   linkStudio() {
@@ -377,8 +361,10 @@ class App {
     setArcadeTuning(MARGINI_STERZO[st] ?? MARGINI_STERZO.dolce, 0.6);
   }
 
+  /** started = si corre davvero. Nel menu l'auto sta sempre in pole con la griglia piena dietro: così cambiando modalità o
+   *  regole la scena non si sposta (quanti avversari si vedono lo decide ui/menu/scena.js) */
   setupRace(started) {
-    const s = this.settings, W = this.mondo, scene = W.scene;
+    const s = started ? this.settings : { ...this.settings, modo: 'gara', nAuto: 10, grid: 'pole' }, W = this.mondo, scene = W.scene;
     this.applicaGuida();
     if (this.visuals) for (const v of this.visuals) { v.group.parent?.remove(v.group); v.dispose(); }
     W.spegniFari();
@@ -465,11 +451,12 @@ class App {
     this.audio.ready && this.audio.ui();
     this.audio.setMuted(!!this.settings.muto);
     // la pista scelta non è ancora pronta: si parte appena lo è (il menu resta com'è, il pulsante dice a che punto)
-    if (!this.pronta()) { this._viaInAttesa = true; this.prepara(); this.statoCarico(0.05, $id('mstato')?.textContent); return; }
+    if (!this.pronta()) { this._viaInAttesa = true; this.prepara(); this.menu.avanza(); return; }
     this._viaInAttesa = false;
     if (this._sess && !this._sess.chiusa && this.mode === 'race') this.chiudiSessione(!!this.race?.timeTrial, false);   // ricominciata
     const W = this.mondo, s = this.settings;
     if (W.tipo === 'pacchetto') { const wantQ = s.qual === 'auto' ? W.qualitaAuto() : s.qual; if (W.qualitaAttuale() !== wantQ) W.impostaQualita(wantQ); }
+    this.menu.scena.parti(this.camera, this.mode === 'menu' && s.modo !== 'tempo' && !this.misura);
     this.setupRace(true);
     this.iniziaSessione();
     UI.apriFoglio(null);
@@ -478,10 +465,12 @@ class App {
     UI.showScreen('results', false);
     UI.showScreen('hud', true);
     this.mode = 'race';
+    this.menu.segui();
     this.paused = false;
     this.dyn = null; // misura della risoluzione dinamica da capo a ogni gara
     this.raceClock = 0;
     this.hud.camLabel(VISUALI_NOMI[this.rig.mode]);
+    if (inVerticale() && !this.misura) this.setPause(true);     // girato durante il caricamento: sotto l'avviso non si parte
   }
 
   onSetting(k) {
@@ -491,8 +480,7 @@ class App {
     const stessoMondo = W && (W.tipo === 'voxel') === (this.pista().mondo === 'voxel');
     if (k === 'track' || k === 'versione') {
       this.linkStudio();
-      if (UI.foglioAperto() !== 'pista') this.prepara();
-      else if (this._prep) { this._prep.annullato = true; this._prep = null; this.statoCarico(); }   // si costruisce alla chiusura del pannello
+      this.prepara();
     }
     else if (k === 'qual') {
       if (this.pista().mondo === 'voxel') this.prepara();            // nel mondo voxel la qualità cambia la costruzione
@@ -501,8 +489,7 @@ class App {
         if (this.mode === 'menu' && this.chiaveMondo !== this.chiaveSelezione()) this.prepara();   // città leggera sì/no: si ricostruisce (in gara alla prossima partenza)
       }
     } else if ((k === 'ora' || k === 'meteo') && stessoMondo) { W.atmosfera(s); this.setupRace(false); }
-    else if (['car', 'livery', 'stileAuto'].includes(k)) { this.aggiornaVetrina(); if (W) this.setupRace(false); }
-    else if (['modo', 'nAuto', 'grid'].includes(k) && W) this.setupRace(false);
+    else if (['car', 'livery', 'stileAuto'].includes(k)) { if (W && this.mode === 'menu') this.setupRace(false); }
     else if (k === 'linea' && this.lineaMesh) this.lineaMesh.visible = !!s.linea;
     else if (k === 'pubblico' && W?.impostaPubblico) W.impostaPubblico(!!s.pubblico);
     else if (k === 'muto') this.impostaMuto(!!s.muto);
@@ -579,14 +566,13 @@ class App {
         }
         if (a === 'confNo') this.conferma(null);
         if (a === 'confSi') { const f = this._conf; this.conferma(null); f && f(); }
-        if (a === 'via') { UI.apriFoglio(null); this.go(); }
         if (a === 'chiudiFoglio') UI.apriFoglio(null);
-        if (a === 'impostazioni') { UI.apriFoglio(null); UI.showScreen('impostazioni', true); }
-        if (a === 'chiudiImp') UI.showScreen('impostazioni', false);
+        if (a === 'casa') this.menu.chiudi();
+        if (a === 'impostazioni') { this.menu.chiudi('impostazioni'); UI.showScreen('impostazioni', true); }
         if (a === 'storico') this.apriStorico();
-        if (a === 'record') { UI.apriFoglio(null); this.paginaRec.apri(); }
+        if (a === 'record') { this.paginaRec.chiudiElenco(); if (!this.paginaRec.aperta) this.paginaRec.apri(); this.menu.chiudi('record'); }
         if (a === 'profilo') this.apriProfilo();
-        if (a === 'comunicazioni') { UI.apriFoglio('comunicazioni'); this.listaComunicazioni(); COM.segnaLetti(); }
+        if (a === 'comunicazioni') { this.menu.chiudi(); UI.apriFoglio('comunicazioni'); this.listaComunicazioni(); COM.segnaLetti(); }
         if (a === 'chiudiStorico') UI.showScreen('storico', false);
         if (a === 'novita') this.apriNovita();
         if (a === 'chiudiNovita') UI.showScreen('novita', false);
@@ -621,11 +607,11 @@ class App {
   fotoCascoNelMenu() { if (!this.misura) setTimeout(() => { if (this.mode === 'menu' && !this.paginaPro?.aperta) this.fotoCasco(); }, 2500); }
   fotoCasco() { preparaMio().catch((e) => console.warn('casco', e)); }
   async apriProfilo() {
-    UI.apriFoglio(null);
     const { PaginaProfilo } = await import('./ui/profilo/pagina.js');
     if (this.mode !== 'menu') return;
     this.paginaPro ||= new PaginaProfilo($id('profilopag'), this);
     if (!this.paginaPro.aperta) this.paginaPro.apri();
+    this.menu.chiudi('profilo');
   }
 
   /** finestra «sei sicuro?»: testo + etichetta del pulsante + cosa fare; senza testo si chiude */
@@ -645,7 +631,7 @@ class App {
     if (this.mode === 'menu' && this.paginaRec?.aperta) { if (!this.paginaRec.chiudiElenco()) this.paginaRec.chiudi(); return true; }
     if (this.mode === 'menu' && UI.foglioAperto()) { UI.apriFoglio(null); return true; }
     if ($id('impostazioni').classList.contains('show')) { UI.showScreen('impostazioni', false); return true; }
-    return false;
+    return this.mode === 'menu' && this.menu.indietro();
   }
 
   impostaMuto(m) {
@@ -683,7 +669,7 @@ class App {
     bm.innerHTML = ic + (s.muto ? 'Audio no' : 'Audio sì');
     bm.classList.toggle('sel', !s.muto);
     const bmm = $id('bmutemenu');                    // 09-12: lo stesso interruttore nel menu, accanto alle impostazioni
-    if (bmm) { bmm.innerHTML = ic; bmm.setAttribute('aria-pressed', String(!s.muto)); bmm.title = s.muto ? 'Audio spento: tocca per accenderlo (M)' : 'Audio acceso: tocca per spegnerlo (M)'; }
+    if (bmm) { bmm.innerHTML = ic; bmm.setAttribute('aria-pressed', String(!s.muto)); bmm.classList.toggle('spento', !!s.muto); bmm.title = s.muto ? 'Audio spento: tocca per accenderlo (M)' : 'Audio acceso: tocca per spegnerlo (M)'; }
     $id('blinea').classList.toggle('sel', !!s.linea);
     for (const [id, v] of [['audio', 1 - !s.muto], ['linea', +!!s.linea], ['lineaColori', s.lineaColori === 'fissi' ? 1 : 0]]) {
       $id(id)?.querySelectorAll('button').forEach((b, i) => b.classList.toggle('sel', i === v));
@@ -776,6 +762,7 @@ class App {
   pausaAutomatica() {
     const via = () => { if (this.mode === 'race' && !this.paused && !this.photo && !this.misura) this.setPause(true); };
     addEventListener('blur', via);
+    avvisoRuota(via);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') { via(); this.audio.sospendi(); } else this.audio.riprendi();
     });
@@ -830,7 +817,9 @@ class App {
     UI.showScreen('hud', false);
     UI.showScreen('menu', true);
     this.mode = 'menu';
+    this.menu.scena.luce(true); this.menu.scena.arrivo = performance.now();
     this.setupRace(false);
+    this.menu.disegna();
     this.recordMenu();
     this.controllaPosizioni?.();
     this.aggiornamenti.controlla();
@@ -846,20 +835,11 @@ class App {
     return this._catGiri[k] || this.input.comando;
   }
 
-  /** sotto le tessere del menu: i record della pista scelta, gara (bandiera a scacchi) e time trial (cronometro). Con la
-   *  classifica mondiale i record del mondo, se no quelli del dispositivo (30-11 sera; la tabella è nella schermata dei record) */
+  /** i primi di gara e time trial della pista scelta, nel menu: del mondo appena arrivano, intanto quelli del dispositivo */
   recordMenu() {
-    const tr = $id('trec');
-    if (!tr || !this.piste) return;
-    const id = this.pistaId(), pk = this.pistaRecord(), mondo = MON.recordInCache();
-    const voce = (m) => {
-      const r = MON.server() ? mondo?.[pk]?.[m] : REC.board(pk, m)[0];
-      return `<span class="trm">${REC.iconaModalita(m)}${r ? `${UI.fmt(r.tempo)}<small>${String(r.nome || '').replace(/[<>&]/g, '')}</small>` : '—'}</span>`;
-    };
-    tr.innerHTML = `<svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/></svg>${MON.server() ? 'Record del mondo' : 'Record'} ${voce('gara')} ${voce('tempo')}`;
-    tr.title = `Record di ${this.nomiPiste?.[id] || id}: apri la schermata dei record`;
-    UI.aggiornaRecordVarianti();
-    if (MON.server() && !mondo) MON.recordMondiali().then(() => this.recordMenu()).catch(() => {});
+    if (!this.piste) return;
+    this.menu.tempi();
+    if (MON.server() && !MON.recordInCache()) MON.recordMondiali().then(() => this.menu.tempi()).catch(() => {});
   }
 
   // ---------------------------------------------------------------- 11-12: comunicazioni
@@ -901,7 +881,8 @@ class App {
     badge('ncampana', COM.nonLetti());
     const tr = $id('btrofeo');
     if (tr) tr.title = daVedere ? `${daVedere === 1 ? 'Una novità' : `${daVedere} novità`} nelle tue classifiche: apri per vederle` : 'Record, i tuoi giri e storico delle gare';
-    UI.aggiornaNovitaPista();
+    $id('bcampana').classList.toggle('hidden', !COM.messaggi().length);
+    this.menu.corpo.querySelector('.m-nome')?.classList.toggle('nuovo', this.piste.some((p) => COM.novitaTraccia(p)));
     if (nuovi.length) {
       if (UI.foglioAperto() === 'comunicazioni') this.listaComunicazioni();
       if (this.mode === 'menu') {
@@ -939,9 +920,7 @@ class App {
     s.track = sel.tId;
     if (sel.ver) s.versione = sel.ver;
     s.modo = 'tempo';
-    if (!s.varianteCirc) s.varianteCirc = {};
-    UI.saveSettings(s);
-    UI.buildMenu(s, this.piste, ...this._menuArg);
+    this.menu.riallinea();
     this.onSetting('track');
     if (pk !== this.pistaRecord()) { UI.toast('Questa è una versione vecchia della pista: il suo ghost non si può sfidare', 3000); return; }
     this._sfidaUna = { pista: pk, modalita, tipo, pos };
@@ -1273,14 +1252,13 @@ class App {
     }
     if (this.mode === 'loading') return;
     this.padFrame(dt);
+    this.menu.segui();
     if (this.paginaPro?.aperta) return;           // la pagina del profilo copre tutto e disegna da sé
-    // pagina dei record aperta: copre tutto, si disegna solo il suo palco (niente pista dietro né vetrina)
+    // pagina dei record aperta: copre tutto, si disegna solo il suo palco (niente pista dietro)
     if (this.mode === 'menu' && this.paginaRec?.aperta) { this.paginaRec.disegna(dt); return; }
-    // vetrina dell'auto: solo col menu davanti
-    if (this.mode === 'menu' && this.vetrina && $id('menu').classList.contains('show')) this.vetrina.disegna(dt);
     if (!this.mondo || !this.race) return;        // la prima pista si sta ancora costruendo dietro il menu
     // 27-11: mentre la pista nuova si prepara, la vecchia dietro il menu resta ferma sull'ultima immagine: ogni fotogramma
-    // va alla vetrina e al caricamento (sul telefono il mondo dietro costava quanto un fotogramma di gara)
+    // va al caricamento (sul telefono il mondo dietro costava quanto un fotogramma di gara)
     if (this.mode === 'menu' && this._prep) return;
     const race = this.race, W = this.mondo;
     const simulate = (this.mode === 'race' || this.mode === 'results') && !this.paused && !this.photo;
@@ -1325,12 +1303,7 @@ class App {
     const groundAt = (x, z) => W.quota(x, z);
     if (this.photo) this.rig.updateOrbit(groundAt);
     else if (this.mode === 'menu') {
-      const c = this.player, ang = t * 0.12;
-      this.camera.position.set(c.x + Math.cos(ang) * 8.5, c.y + 2.2 + Math.sin(t * 0.2) * 0.4, c.z + Math.sin(ang) * 8.5);
-      this.camera.up.set(0, 1, 0);
-      this.camera.lookAt(c.x, c.y + 0.6, c.z);
-      this.camera.fov = 45;
-      this.camera.updateProjectionMatrix();
+      this.menu.scena.aggiorna(this.camera, this.menu.vista === 'casa');
     } else if (this.mode === 'results' && this.finishT >= 0 && t - this.finishT > 1.5) {
       // inquadratura TV dal bordo pista
       if (!this.tvAnchor || this.player.proj.s - this.tvS > 120 || this.player.proj.s < this.tvS) {
@@ -1355,7 +1328,9 @@ class App {
     if (this.mode === 'race') this.hud.update(dt, race, this.player, this.track);
     this.aggiornaLinea();
     const tDis = performance.now();
+    const rimetti = this.mode === 'race' && this.menu.scena.volo(this.camera, rp, this.raceClock);     // primi istanti: dal menu alla guida
     W.disegna(t);
+    if (rimetti) rimetti();
     // retrovisore nelle visuali cofano e abitacolo (non guardando indietro, non in foto né durante la distruzione)
     const specchio = (this.mode === 'race' || this.mode === 'results') && !this.photo && !this.distruzione && !this.rig.indietro
       && (this.rig.mode === 'cofano' || this.rig.mode === 'abitacolo') && !!this.pVis;

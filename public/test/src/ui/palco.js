@@ -76,7 +76,9 @@ export class PalcoRecord {
     this.el = el; this.trackDi = trackDi;
     this.telefono = document.body.classList.contains('tocco');
     this.canvas = document.createElement('canvas'); this.canvas.className = 'rp-tela';
-    el.prepend(this.canvas);
+    // la mappa prende dito, trascinamento e rotella solo a sinistra: dalla parte del record si scorre la pagina
+    const scorri = document.createElement('div'); scorri.className = 'rp-scorri';
+    el.prepend(this.canvas, scorri);
     try {
       this.r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     } catch (e) { console.warn('palco dei record senza WebGL', e); this.r = null; return; }
@@ -302,8 +304,8 @@ export class PalcoRecord {
   telecamera(dt, W, H) {
     const C = this.cam, cam = this.camera, ctl = this.ctl, segui = C.modo === 'segui' && !!this.re?.p && !!this.isola;
     cam.aspect = W / H;
-    // il plastico un po' a sinistra (a destra c'è il re); in verticale un po' in alto (sotto ci sono il re e i comandi)
-    cam.setViewOffset(W, H, W / H >= 1.25 ? W * 0.07 : 0, W / H < 0.9 ? H * 0.1 : 0, W, H);
+    // il plastico a sinistra, nella metà dove si muove (a destra c'è il re e si scorre); in verticale un po' in alto (sotto ci sono il re e i comandi)
+    cam.setViewOffset(W, H, W / H >= 1.25 ? W * 0.2 : 0, W / H < 0.9 ? H * 0.1 : 0, W, H);
     cam.updateProjectionMatrix();
     // la prima vista di un plastico nuovo si calcola qui, con la forma vera dello schermo
     if (C.daPosare && this.isola) {

@@ -16,7 +16,7 @@ export function togliMisura() { const o = leggiProve(); if (o.misura) { delete o
 
 /** 5 tocchi di fila sul logo del menu aprono il pannello. `cali(on)` accende o spegne il registro subito */
 export function preparaProve({ cali }) {
-  const logo = document.querySelector('#menu header .logo');
+  const logo = document.querySelector('#barra .logo');
   if (!logo) return;
   let n = 0, prec = 0;
   // si contano i tocchi (pointerdown), non i click: tocchi rapidi di fila il browser li può prendere per un doppio tocco.

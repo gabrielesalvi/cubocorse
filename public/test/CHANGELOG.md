@@ -15,8 +15,10 @@ e quella di prima resta consultabile dalla tendina dei record.
 - Il nome si sceglie una volta sola, al primo record. Fino a 20 lettere, spazi compresi.
 - Il casco è a cubetti, come le auto, e si colora come vuoi; i disegni si sbloccano giocando.
 - In gara e nei risultati ogni pilota ha casco, sigla e nome.
+- A fine gara vedi subito le medaglie, le coppe, i badge e i disegni del casco che hai appena vinto.
 
 ### Avversari
+- Ogni avversario ha sempre gli stessi colori, uguali su auto e casco: lo riconosci da una gara all'altra.
 - Più veloci a Monza, Spa, Colline e Porto Azzurro, a tutte le difficoltà: frenano più tardi e hanno gli stessi aiuti di guida che hai tu.
 - Chi attacca spinge di più.
 - A Spa ora si sorpassano: attaccano dalla scia sui rettilinei (non a Facile).

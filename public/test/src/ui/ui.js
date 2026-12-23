@@ -586,8 +586,7 @@ export class HUD {
     g.fillStyle = '#ffd23f'; g.fillRect(sx - 4, sz - 4, 8, 8);
     for (const c of race.cars) {
       const [x, z] = this.mmT(c.x, c.z);
-      const L = LIVREE[c.livery] || LIVREE[0];
-      g.fillStyle = c === player ? '#ff3b2f' : hex(L.base);
+      g.fillStyle = c === player ? '#ff3b2f' : hex(c.livrea.base);
       g.strokeStyle = c === player ? '#fff' : 'rgba(0,0,0,.7)';
       g.lineWidth = 2;
       g.beginPath(); g.arc(x, z, c === player ? 6.5 : 4.5, 0, Math.PI * 2); g.fill(); g.stroke();

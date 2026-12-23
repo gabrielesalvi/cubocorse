@@ -20,6 +20,7 @@ import * as MON from './ui/mondiale.js';     // 30-11 fase 3: classifica mondial
 import { PaginaRecord } from './ui/paginarecord.js';
 import * as COM from './ui/comunicazioni.js';   // 11-12: comunicazioni (record battuti) con la campanella
 import { segnaGara } from './ui/profilo/coppe.js';
+import { preparaVinti, mostraVinti } from './ui/profilo/vinti.js';
 import * as PIL from './ui/pilota.js';            // 30-11 notte: statistiche del pilota ed eventi anonimi   // 30-11 sera: schermata dei record
 import { CameraRig, VISUALI_NOMI } from './gfx/cameras.js';
 import { AudioEngine } from './audio/audio.js';
@@ -436,7 +437,7 @@ class App {
     $id('distrutta').classList.remove('testo');
     this.player = this.race.player;
     this.visuals = this.race.cars.map((c) => {
-      const v = W.creaAuto(c.spec, LIVREE[c.livery] || LIVREE[0], c.num, s);
+      const v = W.creaAuto(c.spec, c.livrea, c.num, s);
       scene.add(v.group);
       v.update(c, 0, 0);
       return v;
@@ -978,6 +979,7 @@ class App {
     // la sessione parte lo stesso, senza scrivere niente a schermo
     const mostra = k < 0 ? null : this.segnaRecord(pk, cat, k, { tempo: best, comando, vPista, fisica }, intest);
     return (visibile = true) => {
+      if (visibile) this.mostraPremi();
       const el = $id('rrecord');
       if (!el) return;
       if (k < 0) {
@@ -999,6 +1001,12 @@ class App {
     const idx = REC.aggiungiRecord(pk, cat, { nome: profilo()?.nome || '', ...voce, auto: p.spec.nome, specId: p.spec.id, livery: p.livery, meteo: s.meteo, ora: s.ora, guida: MODELLO.k, gioco: VERSIONE, data: new Date().toISOString() });
     this.recordMenu();
     return () => { if (this.race === race) el.innerHTML = `<p class="rec-nuovo">Nuovo record, ${k + 1}° posto · ${UI.fmt(voce.tempo)}</p>${intest}${REC.htmlBoard(REC.board(pk, cat), idx)}`; };
+  }
+
+  /** premi vinti in questa partita, nei risultati */
+  mostraPremi() {
+    if (this.misura || FISICA_PROVA) { $id('rpremi').innerHTML = ''; return; }
+    mostraVinti($id('rpremi')).catch((e) => console.warn('premi', e));
   }
 
   /** auto del giocatore distrutta: rallenty in bianco e nero, tunnel nero che si chiude, dopo ~2 s DISTRUTTA; dopo 5,2 s i risultati */
@@ -1027,6 +1035,7 @@ class App {
     if (!this.photo) UI.showScreen('results', true);
     this.chiudiSessione(false, true);
     REC.aggiungiStorico({ data: new Date().toISOString(), pista: this.pistaId(), vPista: versionePista(this.pistaId()), gioco: VERSIONE, fisica: this.settings.fisica || 'arcade', comando: this.input.comando, guida: MODELLO.k, giri: race.laps, diff: this.settings.diff, pos: 'RIT', tempo: Infinity, pen: this.player.pen || 0, best: this.player.best, bestValido: Number.isFinite(this.player.bestValido ?? Infinity), auto: this.player.spec.nome, meteo: this.settings.meteo, ora: this.settings.ora, giriDett: this.giriSessione() });
+    this.mostraPremi();
     this.mondiale(this.pistaRecord(), 'gara');
   }
 
@@ -1090,6 +1099,7 @@ class App {
     if (this.misura) { this._sess = null; return; }
     const s = this.settings, W = this.mondo, pk = this.pistaRecord(), cat = REC.categoria(s.modo);
     this._sess = { chiusa: false, ft: 0, fn: 0, bestPrima: REC.board(pk, cat)[0]?.tempo ?? Infinity };
+    preparaVinti();
     PIL.evento('inizio', { pista: this.pistaId(), modalita: cat, comando: this.input.comando, qual: W?.qualitaAttuale?.() || s.qual, gioco: VERSIONE, ...PIL.dispositivo(DISPOSITIVO_TOCCO) });
   }
 
@@ -1160,9 +1170,10 @@ class App {
     const k = REC.posizione(pk, cat, best);
     const el = $id('rrecord');
     const intest = `<h4>Record · ${this.nomeRecord(vPista)} · ${REC.nomeCategoria(cat)}</h4>`;
-    if (k < 0) { el.innerHTML = intest + REC.htmlBoard(REC.board(pk, cat), -1, 5); this.mondiale(pk, cat); return; }
+    if (k < 0) { el.innerHTML = intest + REC.htmlBoard(REC.board(pk, cat), -1, 5); this.mostraPremi(); this.mondiale(pk, cat); return; }
     const foto = this.fotoMondiale();
     const mostra = this.segnaRecord(pk, cat, k, { tempo: best, comando, vPista, fisica }, intest);
+    this.mostraPremi();
     mostra();
     this.mondiale(pk, cat, foto, mostra);
   }

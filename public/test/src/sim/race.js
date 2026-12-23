@@ -24,20 +24,27 @@ export const GRIGLIA_SPARSA = 2;
 /** bravura: quanto perde ogni pilota rispetto a quello prima nella lista (Ballarin 1) */
 export const BRAVURA_PASSO = 0.009;
 
-// casco: come in ui/profilo/cascodati.js. Se cambiano i caschi o l'ordine: tools/caschi-ia.py
+/** pilota dell'IA (casco: come in ui/profilo/cascodati.js): i colori [base, secondo, terzo] sono gli stessi per l'auto e per il casco (d: disegno, v: visiera, f: finitura) */
+function pilota(nome, num, sigla, [base, sec, ter], d, v, f = 0) {
+  const h = (x) => `#${x.toString(16).padStart(6, '0')}`;
+  return { nome, num, sigla, livrea: { nome, base, sec, ter }, casco: { d, a: h(base), b: h(sec), c: h(ter), v, f } };
+}
+// ognuno ha i suoi colori in tutte le gare, con una tinta di base che non ha nessun altro; gli abbinamenti non sono quelli del
+// giocatore (LIVREE), così non ci sono due auto identiche. Cambiandoli si rifà data/caschi-ia.webp (tools/caschi-ia.py)
 export const PILOTI = [
-  { nome: 'Nico Ballarin', num: 7, sigla: 'BAL', casco: { d: 'tinta', a: '#c8102e', b: '#f4f4f1', c: '#15171b', v: 1, f: 0 } },
-  { nome: 'Sara Lucchesi', num: 11, sigla: 'LUC', casco: { d: 'doppia', a: '#0b2358', b: '#f5c400', c: '#f4f4f1', v: 2, f: 0 } },
-  { nome: 'Dario Velluti', num: 23, sigla: 'VEL', casco: { d: 'calotta', a: '#0f4d38', b: '#f5c400', c: '#f4f4f1', v: 0, f: 0 } },
-  { nome: 'Mia Castagna', num: 4, sigla: 'CAS', casco: { d: 'meta', a: '#f5c400', b: '#15171b', c: '#f4f4f1', v: 0, f: 0 } },
-  { nome: 'Ugo Pradella', num: 31, sigla: 'PRA', casco: { d: 'banda', a: '#f4f4f1', b: '#c8102e', c: '#15171b', v: 3, f: 0 } },
-  { nome: 'Elsa Viganò', num: 16, sigla: 'VIG', casco: { d: 'onda', a: '#ff6a13', b: '#15171b', c: '#f4f4f1', v: 0, f: 0 } },
-  { nome: 'Kai Morandi', num: 88, sigla: 'MOR', casco: { d: 'calotta', a: '#38b4e8', b: '#f4f4f1', c: '#0b2358', v: 1, f: 0 } },
-  { nome: 'Greta Fumagalli', num: 52, sigla: 'FUM', casco: { d: 'tinta', a: '#1f8f4e', b: '#f4f4f1', c: '#15171b', v: 4, f: 0 } },
-  { nome: 'Rocco Zanetti', num: 9, sigla: 'ZAN', casco: { d: 'spicchi', a: '#6b2fa3', b: '#ff6fae', c: '#f4f4f1', v: 5, f: 0 } },
-  { nome: 'Ivo Sartori', num: 66, sigla: 'SAR', casco: { d: 'banda', a: '#8d959e', b: '#15171b', c: '#ff6a13', v: 0, f: 2 } },
+  pilota('Nico Ballarin', 7, 'BAL', [0xc8102e, 0x15171b, 0xf4f4f1], 'tinta', 1),
+  pilota('Sara Lucchesi', 11, 'LUC', [0x0b2a6f, 0xf4f4f1, 0xc8102e], 'banda', 2),
+  pilota('Dario Velluti', 23, 'VEL', [0x0f4d38, 0xf5c400, 0xf4f4f1], 'calotta', 0),
+  pilota('Mia Castagna', 4, 'CAS', [0xf5c400, 0x1550c4, 0xf4f4f1], 'doppia', 1),
+  pilota('Ugo Pradella', 31, 'PRA', [0xf4f4f1, 0x15171b, 0xc8102e], 'banda', 3),
+  pilota('Elsa Viganò', 16, 'VIG', [0xff6a13, 0xf4f4f1, 0x15171b], 'spicchi', 0),
+  pilota('Kai Morandi', 88, 'MOR', [0x38b4e8, 0x0b2358, 0xf4f4f1], 'calotta', 1),
+  pilota('Greta Fumagalli', 52, 'FUM', [0x8fd014, 0x15171b, 0xf4f4f1], 'tinta', 4),
+  pilota('Rocco Zanetti', 9, 'ZAN', [0x6b2fa3, 0xf4f4f1, 0xff6fae], 'spicchi', 5),
+  pilota('Ivo Sartori', 66, 'SAR', [0x8d959e, 0xff6a13, 0x15171b], 'doppia', 0, 2),
 ];
 
+// livree fra cui sceglie il giocatore
 export const LIVREE = [
   { nome: 'Rosso corsa', base: 0xc8102e, sec: 0xf4f1ea, ter: 0x111111 },
   { nome: 'Blu notte', base: 0x0b2a6f, sec: 0xf2b705, ter: 0xffffff },
@@ -141,7 +148,6 @@ export class Race {
     const posto = profiles.map((p, k) => [k + (this.rand() * 2 - 1) * GRIGLIA_SPARSA, p]).sort((a, b) => a[0] - b[0]);
     posto.forEach(([, p], k) => { profiles[k] = p; });
     let ai = 0;
-    const liveries = LIVREE.map((_, k) => k).filter((k) => k !== (opt.playerLivery ?? -1));
     for (let slot = 0; slot < n; slot++) {
       const isP = slot === pslot;
       // auto dell'IA: opt.autoIA = indici di CARS fra cui scegliere (predefinito: tutte e sei)
@@ -176,13 +182,14 @@ export class Race {
         car.sigla = opt.pilota?.sigla || 'TU';
         car.num = 1;
         car.livery = opt.playerLivery ?? 0;
+        car.livrea = LIVREE[car.livery] || LIVREE[0];
         this.player = car;
         this.drivers.push(null);
       } else {
         const prof = profiles[ai];
         car.nome = prof.nome; car.sigla = prof.sigla; car.pilota = prof.pilota;
         car.num = prof.num;
-        car.livery = liveries[ai % liveries.length];
+        car.livrea = prof.livrea;
         ai++;
         const drv = new AIDriver(car, racingLineFor(tr, car.spec, this.wet), prof, opt.difficulty, this.rand);
         this.drivers.push(drv);

@@ -1,6 +1,6 @@
 // Cubo Corse unito (fase 0): la guida dell'IA dipende dal profilo della pista (profili.js). Le righe «pacchetto» sono le
 // modifiche di Circuit Studio per le strade strette; ognuna si accende con un parametro del profilo.
-import { maxSteer } from './car.js';
+import { maxSteer, PICCO_GOMMA } from './car.js';
 import { profiloIA } from './profili.js';
 // Pilota IA: segue la traiettoria ideale con un inseguitore "pure pursuit",
 // regola gas/freno sul profilo di velocità, sorpassa, evita e ogni tanto sbaglia.
@@ -10,6 +10,9 @@ export const DIFFICOLTA = {
   normale: { pace: 0.95, err: 1.0, elastico: false },
   difficile: { pace: 0.98, err: 0.55, elastico: false },
 };
+
+/** m di rientro per m di pista che si chiedono a un'auto di lato che torna in traiettoria (_offAvanti) */
+const RIENTRO = 0.02;
 
 export class AIDriver {
   constructor(car, rl, profile, difficulty, rand = Math.random) {
@@ -37,7 +40,12 @@ export class AIDriver {
     this.mode = 'pp';
     this.ppA = 9;
     this.ppB = 0.5;
-    this.P = profiloIA(car.track);
+    const P = profiloIA(car.track), livello = P.perLivello?.[difficulty];
+    this.P = livello ? { ...P, ...livello } : P;
+    // ritmo della difficoltà proprio del profilo, e aiuti arcade del giocatore (sbandata smorzata, ESC «misto») con lo
+    // sterzo libero: l'IA dosa da sola, il tetto della tastiera non le serve
+    this.diff = { ...this.diff, pace: this.P.ritmo?.[difficulty] ?? this.diff.pace };
+    this.inp.assist = this.inp.sterzoLibero = !!this.P.aiuti;
     this.kP = this.P.kP;   // pacchetto 13-11: guadagno sull'errore laterale (pure pursuit)
   }
 
@@ -74,6 +82,44 @@ export class AIDriver {
     return d < lo ? lo : d > hi ? hi : d;
   }
 
+  /**
+   * Spostamento o tenuto dentro i limiti dei prossimi P.rientro secondi, non solo di qui: chi sta di lato e arriva
+   * dove la traiettoria tocca il bordo deve rientrare prima, se no ci arriva con la velocità laterale di chi va fuori
+   */
+  _offAvanti(s, v, o) {
+    const fine = v * this.P.rientro;
+    for (let q = 0; q <= fine; q += 6) {
+      const d = this._rl(this.rl.off, s + q);
+      if (o > 0) o = Math.min(o, Math.max(0, this._rl(this.rl.limR, s + q) - d - 0.3) + RIENTRO * q);
+      else o = Math.max(o, Math.min(0, -this._rl(this.rl.limL, s + q) - d + 0.3) - RIENTRO * q);
+    }
+    return o;
+  }
+
+  /**
+   * Sterzo dalla forza che serve: accelerazione laterale della linea poco più avanti (il tempo che l'auto impiega a
+   * rispondere) + correzione di scarto e deriva dalla linea; poi l'angolo delle ruote che dà quella forza, dalla curva
+   * della gomma. L'inseguitore di un punto a 9 m + 0,5 s nei cambi di direzione gira troppo presto e taglia la S.
+   */
+  _sterzoForza(s, v, p) {
+    const car = this.car, C = this.P.sterzoModello, G = 9.81;
+    const sc = this._rl2yaw(s) - Math.atan2(car.vz, car.vx);
+    const vLat = v * Math.sin(sc);                       // >0: l'auto va verso sinistra rispetto alla linea
+    const e = Math.max(-C.eMax, Math.min(C.eMax, this._dOk(s) - p.d));
+    const kap = this._rl(this.rl.kappa, s + v * C.tau);
+    const aMax = car.spec.mu * (this.rl.mu ?? 1) * (G + (car.spec.df * v * v) / car.spec.mass);
+    const a = Math.max(-aMax, Math.min(aMax, v * v * kap + C.kp * e + C.kd * vLat));
+    const y = Math.max(-C.yMax, Math.min(C.yMax, a / aMax + C.kr * (a / Math.max(v, 5) - car.r)));
+    const deriva = PICCO_GOMMA * (1 - Math.sqrt(1 - Math.abs(y))) * Math.sign(y);
+    return Math.atan2(car.vLat + car.r * car.spec.a, Math.max(car.vLong, 2.5)) + deriva;
+  }
+
+  /** m di cui l'auto è all'esterno della posizione voluta, nella curva di adesso; 0 sul dritto */
+  _quantoLargo(s, p) {
+    const k = this._rl(this.rl.kappa, s);
+    return Math.abs(k) > 1 / 400 ? (this._dOk(s) - p.d) * Math.sign(k) : 0;
+  }
+
   /** lato esterno della curva più stretta nei prossimi ~2 s di traiettoria (kappa > 0 = curva a destra → esterno a
    *  sinistra); in rettilineo +1 */
   _esternoCurva(s, v) {
@@ -90,18 +136,102 @@ export class AIDriver {
     return 0;
   }
 
-  /** traiettoria quasi dritta (raggio sopra 150 m) per i prossimi l metri */
+  /** traiettoria quasi dritta per i prossimi l metri: raggio sopra 150 m e, con attaccoScia, meno di `lat` m/s² di forza
+   *  laterale (a 280 km/h anche una piega da 340 m è una curva vera) */
   _dritto(s, l) {
-    const tr = this.car.track;
-    for (let q = s; q <= s + l; q += tr.step * 2) if (Math.abs(this._rl(this.rl.kappa, q)) > 1 / 150) return false;
+    const tr = this.car.track, C = this.P.attaccoScia;
+    const kMax = C ? Math.min(1 / 150, C.lat / Math.max(1, this.car.speed ** 2)) : 1 / 150;
+    for (let q = s; q <= s + l; q += tr.step * 2) if (Math.abs(this._rl(this.rl.kappa, q)) > kMax) return false;
     return true;
   }
 
   _minV(s0, s1) {
     const tr = this.car.track;
     let m = Infinity;
-    for (let s = s0; s <= s1; s += tr.step * 2) m = Math.min(m, this._rl(this.rl.v, s));
+    for (let s = s0; s <= s1; s += tr.step * 2) m = Math.min(m, this._rl(this.rl.vIA, s));
     return m;
+  }
+
+  /**
+   * Nei prossimi l metri il profilo scende sotto la velocità di adesso. Con attaccoScia il confronto è con la velocità del
+   * profilo qui: in scia l'auto lo supera, e senza curve in vista sembrava una frenata (freno a fondo, slancio perso)
+   */
+  _frenataEntro(s, l, v, pace) {
+    const vRif = this.P.attaccoScia ? Math.min(v, this._rl(this.rl.vIA, s) * pace) : v;
+    return this._minV(s, s + l) * pace < vRif - 3;
+  }
+
+  /**
+   * Profilo con attaccoScia: chi è in scia su un dritto abbastanza lungo attacca anche da lontano. A 270 km/h la distanza
+   * di sicurezza (~19 m) è più di quella a cui un'auto conta come «davanti» (14 m): chi segue restava fra le due per tutto
+   * il dritto, mai «tenuto», e la scia non serviva a niente.
+   */
+  _attaccaDallaScia(dt, cars, s, v, pace) {
+    const C = this.P.attaccoScia, car = this.car, tr = car.track;
+    if (!C) return;
+    let o = null, min = C.dist;
+    if (!this.attacco && this.pausaAttacco <= 0 && (car.draft || 0) > 0.1 && car.dist > Math.min(tr.length * 0.5, 2000)) {
+      for (const x of cars) {
+        if (x === car || x.rimossa || x.ghost > 0) continue;
+        const ds = tr.wrapS(x.proj.s - s);
+        if (ds < min && Math.abs(x.proj.d - car.proj.d) < 3) { min = ds; o = x; }
+      }
+    }
+    const libero = o && this._dritto(s, v * C.dritto) && !this._frenataEntro(s, v * C.dritto, v, pace);
+    this.inScia = libero ? (this.inScia || 0) + dt : 0;
+    if (this.inScia > 0.4 + (1 - (this.p.aggr ?? 0.5)) * 0.8) {
+      this.inScia = 0;
+      this.attacco = { o, lato: this._internoProssima(s, v * 5) || 1, t: 0, fase: 'scia' };
+    }
+  }
+
+  /**
+   * Attacco in corso, dà lo spostamento voluto. Fasi: «scia» = in linea dietro, più vicino del solito, finché si è a
+   * ~10 m o arriva una frenata;
+   * «fuori» = di lato, dove c'è spazio (se il varco è chiuso resta in attesa dietro, non torna in linea e riparte)
+   * Con attaccoScia esce di lato in base al tempo che manca al contatto (se no arriva addosso prima di essersi spostato e
+   * frena), solo se la frenata non è già lì, e controlla lo spazio più avanti: dove la linea attraversa la pista, uno
+   * spostamento che adesso ci sta poco dopo è sull'erba
+   */
+  _portaAttacco(dt, s, v, { offDi, offLo, offHi }) {
+    const A = this.attacco, C = this.P.attaccoScia, car = this.car, tr = car.track, frenataVicina = this._frenataVicina;
+    let want = 0;
+    const o = A.o;
+    let ds = o.proj.s - s;
+    if (ds > tr.length / 2) ds -= tr.length;
+    if (ds < -tr.length / 2) ds += tr.length;
+    const sep = car.halfW + (o.halfW || 1) + 0.6, lungo = car.halfL + (o.halfL || 2.4);
+    const affiancati = ds < lungo;
+    A.ds0 ??= ds;
+    if (ds < -(lungo + 3)) this.attacco = null;                                        // passato
+    // lasciato: l'altro scappa (più veloce qui), dura troppo, o sono passati 15 s senza affiancarsi (15-12: con 7 s chi
+    // va lo 0,9% più forte guadagnava ~3 m e lasciava prima di affiancarsi)
+    else if (o.rimossa || ds > A.ds0 + 8 || A.t > 25 || (!affiancati && A.t > 15 && !(C && A.fase === 'scia'))) { this.attacco = null; this.pausaAttacco = 3; }
+    else {
+      A.t += dt;
+      // fionda (15-12): sul dritto resta in scia fino a ~3 m fra i paraurti, poi esce di lato con la velocità presa in
+      // scia; esce prima se arriva la frenata o se sta arrivando troppo forte addosso all'altro
+      // (la soglia sta 0,5 m sopra la distanza a cui punta in scia, sotto nella velocità: se no si fermava lì appena sopra)
+      // Il lato si sceglie qui, quando esce, dove c'è spazio adesso (l'interno della curva che arriva, se no l'altro):
+      // scelto all'inizio dell'attacco poteva essere chiuso dal bordo, e l'attaccante restava in linea a 20 cm e inchiodava.
+      // Senza spazio da nessuna parte resta in scia
+      const daVicino = ds < Math.max(this.P.fionda ? lungo + 3 + v * 0.02 : 10, C ? lungo + 1.5 + (v - o.speed) * C.uscita : 0);
+      if (C && A.fase === 'scia' && frenataVicina && ds > lungo + C.vicino) { this.attacco = null; this.pausaAttacco = 0.5; }
+      else if (A.fase === 'scia' && (daVicino || frenataVicina || (!C && o.speed < v - 2.5))) {
+        const punti = C ? [0, 10, 25, v * C.avanti / 2, v * C.avanti] : [0, 10, 25];
+        const okLato = (l) => { const tt = offDi(o) + l * sep * 1.1; return punti.every((q) => tt >= offLo(s + q) && tt <= offHi(s + q)); };
+        const interno = this._internoProssima(s, Math.max(60, v * 2.5)) || A.lato;
+        const lato = okLato(interno) ? interno : okLato(-interno) ? -interno : 0;
+        if (lato) { A.lato = lato; A.fase = 'fuori'; }
+      }
+      if (A.fase === 'fuori') {
+        let lo = offLo(s), hi = offHi(s);
+        if (C) for (let k = 1; k <= 4; k++) { const q = s + v * C.avanti * k / 4; lo = Math.max(lo, offLo(q)); hi = Math.min(hi, offHi(q)); }
+        want = Math.max(lo, Math.min(hi, offDi(o) + A.lato * sep * 1.1));
+        A.libero = Math.abs(want - offDi(o)) > sep - 0.4;   // la mira è davvero di fianco all'altro, non in linea
+      }
+    }
+    return want;
   }
 
   update(dt, cars, race) {
@@ -149,7 +279,9 @@ export class AIDriver {
       const sep = car.halfW + (o.halfW || 1) + 0.6;                 // distanza fra i centri per stare affiancati
       const lungo = car.halfL + (o.halfL || 2.4);
       // davanti e in linea (posizione vera, non quella a cui si mira): da seguire, l'auto più vicina
-      if (ds > 0 && ds < 14 && Math.abs(dd) < sep - 0.1 && ds < follow) { follow = ds; followV = ov; followCar = o; }
+      // (attaccoScia: chi sta uscendo di lato non la segue più appena le fiancate sono libere, se no perde lo slancio)
+      const passa = this.P.attaccoScia && A && A.o === o && A.libero && !this._frenataVicina;
+      if (ds > 0 && ds < 14 && Math.abs(dd) < sep - (passa ? 0.45 : 0.1) && ds < follow) { follow = ds; followV = ov; followCar = o; }
       // affiancati (le carrozzerie si sovrappongono in lunghezza): non mirare verso l'altro. La distanza vera fra le
       // fiancate la tiene la guardia più sotto (lo spostamento vale nel punto di mira, dove la traiettoria può essere
       // da tutt'altra parte: in una chicane un limite sulla posizione vera spostava la mira di 7 m)
@@ -161,43 +293,11 @@ export class AIDriver {
         if (ds > 0 && (!cedi || ds < cedi.ds)) cedi = { o, ds };
       }
     }
-    // attacco in corso. Fasi: «scia» = in linea dietro, più vicino del solito, finché si è a ~10 m o arriva una frenata;
-    // «fuori» = di lato, dove c'è spazio (se il varco è chiuso resta in attesa dietro, non torna in linea e riparte)
     const pace0 = this.diff.pace * this.p.skill;
-    const frenataVicina = this._minV(s, s + Math.max(30, v * 1.5)) * pace0 < v - 3;
+    const frenataVicina = this._frenataEntro(s, Math.max(30, v * 1.5), v, pace0);
     this._frenataVicina = frenataVicina;
-    if (A) {
-      const o = A.o;
-      let ds = o.proj.s - s;
-      if (ds > tr.length / 2) ds -= tr.length;
-      if (ds < -tr.length / 2) ds += tr.length;
-      const sep = car.halfW + (o.halfW || 1) + 0.6, lungo = car.halfL + (o.halfL || 2.4);
-      const affiancati = ds < lungo;
-      A.ds0 ??= ds;
-      if (ds < -(lungo + 3)) this.attacco = null;                                        // passato
-      // lasciato: l'altro scappa (più veloce qui), dura troppo, o sono passati 15 s senza affiancarsi (15-12: con 7 s chi
-      // va lo 0,9% più forte guadagnava ~3 m e lasciava prima di affiancarsi)
-      else if (o.rimossa || ds > A.ds0 + 8 || A.t > 25 || (!affiancati && A.t > 15)) { this.attacco = null; this.pausaAttacco = 3; }
-      else {
-        A.t += dt;
-        // fionda (15-12): sul dritto resta in scia fino a ~3 m fra i paraurti, poi esce di lato con la velocità presa in
-        // scia; esce prima se arriva la frenata o se sta arrivando troppo forte addosso all'altro
-        // (la soglia sta 0,5 m sopra la distanza a cui punta in scia, sotto nella velocità: se no si fermava lì appena sopra)
-        // Il lato si sceglie qui, quando esce, dove c'è spazio adesso (l'interno della curva che arriva, se no l'altro):
-        // scelto all'inizio dell'attacco poteva essere chiuso dal bordo, e l'attaccante restava in linea a 20 cm e inchiodava.
-        // Senza spazio da nessuna parte resta in scia
-        if (A.fase === 'scia' && (ds < (this.P.fionda ? lungo + 3 + v * 0.02 : 10) || frenataVicina || o.speed < v - 2.5)) {
-          const okLato = (l) => { const tt = offDi(o) + l * sep * 1.1; for (const q of [s, s + 10, s + 25]) if (tt < offLo(q) || tt > offHi(q)) return false; return true; };
-          const interno = this._internoProssima(s, Math.max(60, v * 2.5)) || A.lato;
-          const lato = okLato(interno) ? interno : okLato(-interno) ? -interno : 0;
-          if (lato) { A.lato = lato; A.fase = 'fuori'; }
-        }
-        if (A.fase === 'fuori') {
-          want = Math.max(offLo(s), Math.min(offHi(s), offDi(o) + A.lato * sep * 1.1));
-          A.libero = Math.abs(want - offDi(o)) > sep - 0.4;   // la mira è davvero di fianco all'altro, non in linea
-        }
-      }
-    }
+    if (A) want = this._portaAttacco(dt, s, v, { offDi, offLo, offHi });
+    this._attaccaDallaScia(dt, cars, s, v, pace0);
     // tenuto dietro abbastanza a lungo, e non in frenata: attacca dal lato dell'interno della prossima curva, se c'è
     // spazio, se no dall'altro
     this.pausaAttacco = Math.max(0, (this.pausaAttacco || 0) - dt);
@@ -229,6 +329,7 @@ export class AIDriver {
     }
     const lim = 0.3;
     this.offTarget = Math.max(-this.rl.limL[p.i] - rlD + lim, Math.min(this.rl.limR[p.i] - rlD - lim, want));
+    if (this.P.rientro) this.offTarget = this._offAvanti(s, v, this.offTarget);
     if (this.mistake > 0 && this.mistakeKind === 2) {
       const prima = this.offTarget;
       this.offTarget += 1.6 * this.mistakeSide;
@@ -263,6 +364,7 @@ export class AIDriver {
       this.offTarget = Math.max(lo, Math.min(hi, this.offTarget));
       this.offset += (this.offTarget - this.offset) * Math.min(1, dt * 3);   // più in fretta, ma senza scatti
     } else this.offset += (this.offTarget - this.offset) * Math.min(1, dt * (this.attacco ? 2.5 : 1.4));
+    if (this.P.rientro && !(this.mistake > 0 && this.mistakeKind === 2)) this.offset = this._offAvanti(s, v, this.offset);
 
     // ---- sterzo: anticipo sulla curvatura + errore di direzione + errore laterale
     const sa = s + v * 0.12 + 1;
@@ -274,7 +376,8 @@ export class AIDriver {
     while (he < -Math.PI) he += 2 * Math.PI;
     const ec = wantD - p.d;
     let delta;
-    if (this.mode === 'pp') {
+    if (this.P.sterzoModello) delta = this._sterzoForza(s, v, p);
+    else if (this.mode === 'pp') {
       // inseguitore "pure pursuit" sulla traiettoria (più morbido ad alta velocità)
       let look = this.ppA + v * this.ppB;
       // pacchetto: nei tornanti stretti (cittadini) un punto di mira lontano fa tagliare l'interno fino al muro
@@ -341,6 +444,9 @@ export class AIDriver {
       vt *= Math.sqrt(Math.max(0.6, 1 - Math.abs(this.offset) * kk));
     }
     if (this.mistake > 0 && this.mistakeKind === 1) vt *= 1.06;
+    // di lato e già più all'esterno di quanto vorrebbe: a questa velocità la curva non la tiene
+    if (this.P.largo && (this.attacco || this._affiancato) && this._quantoLargo(s, p) > this.P.largo) vt = Math.min(vt, v) * 0.96;
+    else if (this.attacco) vt *= this.P.spinta;   // chi attacca usa la tenuta di riserva (profili.js)
     // 15-12: chi attacca, lontano dalle frenate, spinge col gas a fondo. Il profilo accelera con una parte della potenza
     // (accP, accG): l'IA guida un po' sotto il limite, e senza questo attaccante e attaccato andavano uguali, la scia non
     // serviva e il sorpasso non si chiudeva mai
@@ -364,7 +470,7 @@ export class AIDriver {
       if (follow < gapWanted) {
         // in fionda si rallenta al massimo di 2 m/s sotto chi sta davanti: a 6 m e 200 km/h la regola normale frenava al
         // 100% mentre l'auto sterzava per uscire di lato, e l'auto si scomponeva (Treangol A)
-        const vf = followV - Math.min(fionda ? 2 : Infinity, (gapWanted - follow) * 0.5);
+        const vf = followV - Math.min(fionda ? 2 : Infinity, (gapWanted - follow) * (!scia && follow < this.P.seguiVicino ? 1 : 0.5));
         if (vf < vt - 0.5) this._tenutoDa = followCar;
         vt = Math.min(vt, vf);
       }
@@ -443,7 +549,8 @@ export class AIDriver {
         // difendeva, già sul bordo, veniva spinto dalla guardia sul cordolo e con lo slancio finiva sull'erba
         const spazio = peggio.lato > 0 ? p.d + this.rl.limL[p.i] : this.rl.limR[p.i] - p.d;
         if (spazio > 0.3) this.inp.steer = Math.max(-1, Math.min(1, this.inp.steer - peggio.lato * u * 0.35 * Math.min(1, spazio - 0.3)));
-        if (peggio.ds > 0.5) { this.inp.throttle *= 1 - u; this.inp.brake = Math.max(this.inp.brake, u * 0.4); }
+        const passa = this.P.attaccoScia && A && A.libero && !this._frenataVicina && peggio.g > 0;   // niente freno: le fiancate non si toccano
+        if (peggio.ds > 0.5 && !passa) { this.inp.throttle *= 1 - u; this.inp.brake = Math.max(this.inp.brake, u * 0.4); }
       }
     }
 

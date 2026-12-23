@@ -88,7 +88,7 @@ function* passiTraiettoria(track, spec, { muScale = 1, profilo } = {}) {
   // (dente di sega a 8 m) senza staccare la linea dai limiti come fa la media triangolare
   yield* rifinisci(track, off, limL, limR, P.rifinitura || 0);
   if (P.tempoMinimo) yield* lineaTempoMinimo(track, spec, off, limL, limR, P, muScale);
-  return { ...profiloLinea(track, spec, off, P, muScale), off, limL, limR };
+  return { ...profiloLinea(track, spec, off, P, muScale), off, limL, limR, mu: muScale };
 }
 
 /**
@@ -104,7 +104,7 @@ function* lineaTempoMinimo(track, spec, off, limL, limR, P, muScale) {
     yield* rifinisci(track, off, limL, limR, 4);
     return;
   }
-  yield* ottimizzaTempo(track, spec, off, limL, limR, P, muScale);
+  yield* ottimizzaTempo(track, spec, off, limL, limR, P.formaIA ? conAiuti(P) : P, muScale);
   // le gobbe lasciano ondine corte, e dove la linea si appoggia ai limiti ne copia le irregolarità (in città i muri):
   // una media su ±media m e qualche passata dell'elastico
   mediaCorta(off, limL, limR, Math.round(TEMPO_MINIMO.media / track.step));
@@ -138,6 +138,9 @@ function* rifinisci(track, off, limL, limR, passate) {
     }
   }
 }
+
+/** il profilo per le velocità dell'IA che guida con gli aiuti arcade (vIA) */
+const conAiuti = (P) => ({ ...P, quotaAiuti: P.usaTenuta, strappo: P.strappoIA ?? P.strappo, accCurva: P.accCurvaIA, salti: P.saltiIA ?? P.salti });
 
 /** dalla linea (spostamenti off dal centro) a curvatura, velocità dell'IA, limite di frenata, direzione */
 export function profiloLinea(track, spec, off, P, muScale = 1, limite = true) {
@@ -187,7 +190,10 @@ export function profiloLinea(track, spec, off, P, muScale = 1, limite = true) {
   }
   const extra = { ksig, senzaLimite: !limite };
   const prof = speedProfile(track, spec, ks, ds, muScale, P, extra);
-  return { kappa: ksig, v: prof, inv: extra.inv, ds, yaw };
+  // velocità dell'IA che guida con gli aiuti arcade: a parte, perché v serve anche alla linea disegnata e ai pedali
+  // automatici del giocatore, che può guidare senza aiuti
+  const vIA = limite && P.aiuti && P.usaTenuta ? speedProfile(track, spec, ks, ds, muScale, conAiuti(P), { ksig, senzaLimite: true }) : prof;
+  return { kappa: ksig, v: prof, vIA, inv: extra.inv, ds, yaw };
 }
 
 /** tetto dello strappo laterale (velocita.js tettoStrappo) su tutta la pista: ogni cambio di segno limita ±PASSO_STRAPPO m */
@@ -254,7 +260,7 @@ export function speedProfile(track, spec, kap, ds, muScale = 1, P = profiloIA(tr
   // avanti: accelerazione
   for (let pass = 0; pass < 2; pass++)
     for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n, lim = M.accelera(v[i], i, ds[i]);
+      const j = (i + 1) % n, lim = M.accelera(v[i], i, ds[i], kap[i]);
       if (v[j] > lim) v[j] = lim;
     }
   return v;

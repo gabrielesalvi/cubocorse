@@ -6,7 +6,7 @@
 // chiave v4; alla prima lettura vale il più veloce fra quelli salvati prima per tastiera e per controller (v3, v2, v1).
 import { creaVisuale } from './auto.js';
 import { versionePista } from '../ui/versioni.js';
-import { CANALI, datiGhost } from '../sim/ghostdati.js';
+import { CANALI, CANALI_VECCHI, datiGhost } from '../sim/ghostdati.js';
 
 const KEY = (pista) => `cubo-corse-ghost-v4|${pista}`;
 const VECCHIE = (pista) => {
@@ -16,13 +16,19 @@ const VECCHIE = (pista) => {
 };
 // canali di un campione: sim/ghostdati.js
 
+/** ghost letto dal browser: ha senso, e porta il numero di canali (quelli salvati senza sono a 9, senza gas e freno) */
+function valido(g) {
+  if (!g || !Array.isArray(g.dati) || !Number.isFinite(g.tempo)) return false;
+  g.canali = g.canali === CANALI ? CANALI : CANALI_VECCHI;
+  return g.dati.length >= g.canali * 10 && g.dati.length % g.canali === 0;
+}
+
 export function caricaGhost(pista) {
-  const ok = (g) => g && Array.isArray(g.dati) && g.dati.length >= CANALI * 10 && Number.isFinite(g.tempo);
   try {
     const g = JSON.parse(localStorage.getItem(KEY(pista)) || 'null');
-    if (ok(g)) return g;
+    if (valido(g)) return g;
     let best = null;
-    for (const k of VECCHIE(pista)) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); if (ok(v) && (!best || v.tempo < best.tempo)) best = v; } catch { /* rovinato */ } }
+    for (const k of VECCHIE(pista)) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); if (valido(v) && (!best || v.tempo < best.tempo)) best = v; } catch { /* rovinato */ } }
     return best;
   } catch {
     return null;
@@ -80,11 +86,11 @@ export function elencoGhost() {
   return out;
 }
 
-/** salva il giro (campioni [[t,s,x,y,z,yaw,pitch,roll,delta], …]); ritorna l'oggetto salvato, o null se lo spazio non basta
+/** salva il giro (campioni [[t,s,x,y,z,yaw,pitch,roll,delta,gas,freno], …]); ritorna l'oggetto salvato, o null se lo spazio non basta
  *  nemmeno dopo aver liberato le copie (liberaSpazio) */
 export function salvaGhost(pista, tempo, campioni, info) {
   const dati = datiGhost(campioni);
-  const g = { tempo, data: new Date().toISOString(), ...info, dati }, testo = JSON.stringify(g);
+  const g = { tempo, data: new Date().toISOString(), ...info, canali: CANALI, dati }, testo = JSON.stringify(g);
   const prova = () => {
     localStorage.setItem(KEY(pista), testo);
     // le copie vecchie della stessa pista ora sono superate (il nuovo è più veloce di tutte: main.js confronta con caricaGhost)
@@ -125,10 +131,11 @@ export class Ghost {
   set(g) {
     this.g = g;
     this.dati = g ? g.dati : null;
-    this.n = this.dati ? this.dati.length / CANALI : 0;
-    this.durata = this.n ? this.dati[(this.n - 1) * CANALI] : 0;
+    this.c = g?.canali === CANALI ? CANALI : CANALI_VECCHI;   // i ghost vecchi (anche dal server) non hanno gas e freno
+    this.n = this.dati ? Math.floor(this.dati.length / this.c) : 0;
+    this.durata = this.n ? this.dati[(this.n - 1) * this.c] : 0;
   }
-  _v(i, k) { return this.dati[i * CANALI + k]; }
+  _v(i, k) { return this.dati[i * this.c + k]; }
 
   /** indice del campione con il valore del canale k appena sotto v (ricerca binaria; t e s crescono nel giro) */
   _cerca(k, v) {

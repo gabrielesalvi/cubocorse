@@ -12,10 +12,14 @@ import { racingLineMesh } from './gfx/linea.js';
 import * as REC from './ui/record.js';
 import { Specchio } from './gfx/specchio.js';
 import { Ghost, caricaGhost, salvaGhost } from './gfx/ghost.js';
-import { datiGhost } from './sim/ghostdati.js';
+import { datiGhost, chiudiGhost, CANALI } from './sim/ghostdati.js';
+import { profilo } from './ui/profilo/profilo.js';
+import { chiediProfilo } from './ui/profilo/modulo.js';
+import { cascoMio, chiGuida, mostraMio, preparaMio } from './ui/profilo/caschi.js';
 import * as MON from './ui/mondiale.js';     // 30-11 fase 3: classifica mondiale
 import { PaginaRecord } from './ui/paginarecord.js';
 import * as COM from './ui/comunicazioni.js';   // 11-12: comunicazioni (record battuti) con la campanella
+import { segnaGara } from './ui/profilo/coppe.js';
 import * as PIL from './ui/pilota.js';            // 30-11 notte: statistiche del pilota ed eventi anonimi   // 30-11 sera: schermata dei record
 import { CameraRig, VISUALI_NOMI } from './gfx/cameras.js';
 import { AudioEngine } from './audio/audio.js';
@@ -26,6 +30,7 @@ import { MondoPacchetto, elencoPacchetti, INFO_PACCHETTO, qualitaAutoCS } from '
 import { Vetrina } from './ui/vetrina.js';
 import { caricaVersioni, versionePista, chiaveRecord } from './ui/versioni.js';   // 21-11: versioni delle piste
 import { mostraNovita, novitaDaMostrare } from './ui/novita.js';
+import { Aggiornamenti } from './ui/aggiorna.js';
 import { VERSIONE } from './versione.js';
 import { avviaMisura } from './ui/misura.js';
 import { RegistroCali } from './ui/cali.js';   // 24-11: ?fps=1, registro dei cali di fotogrammi (tasto K)   // 22-11 fase 2a: ?misura=1, prestazioni sul telefono
@@ -152,7 +157,7 @@ class App {
     this.nomiPiste = {};
     for (const t of this.piste) {
       if (t.mondo === 'voxel') this.nomiPiste[t.id] = t.nome;
-      else for (const v of t.versioni) this.nomiPiste[`${t.id}-${v.k}`] = `${t.nome} ${v.k}`;
+      else for (const k of [...t.versioni.map((v) => v.k), ...t.nascoste]) this.nomiPiste[`${t.id}-${k}`] = `${t.nome} ${k}`;
     }
     this.specchio = new Specchio(false);
     this.audio = new AudioEngine();
@@ -163,6 +168,8 @@ class App {
     this.input.telefono = this.telefono;
     this.padUI = new PadSchermata(this.pad, $id('padcfg'), { chiudi: () => this.padUI.chiudi(), toast: (m) => UI.toast(m, 2400) });
     this.pad.onIndietro = () => this.indietroPad();
+    // LB/RB: solo col menu principale in vista e nient'altro sopra
+    this.pad.onPannello = (d) => { if (this.mode === 'menu' && document.querySelectorAll('.screen.show').length === 1 && !this.padUI.aperta) UI.cambiaFoglio(d); };
     this.pad.onCollega = (nome) => UI.toast(`Controller collegato: ${nome}`, 2400);
     this.pad.onScollega = () => {
       UI.toast('Controller scollegato', 3000);
@@ -185,9 +192,11 @@ class App {
     this.aggiornaVetrina();
     this.recordMenu();
     this.linkStudio();
+    this.preparaProfilo();
     // 21-11: versione del gioco in alto nel menu; le novità si aprono da sole una volta dopo ogni aggiornamento
     const bv = $id('bnovita'); if (bv) bv.textContent = `Novità · v${VERSIONE.replace(/-pre$/, ' (in arrivo)')}`;
     const bv2 = $id('bnovita2'); if (bv2) bv2.textContent = `Novità · versione ${VERSIONE.replace(/-pre$/, ' (in arrivo)')}`;
+    this.aggiornamenti = new Aggiornamenti(() => this.mode === 'menu' && !this.misura);
     if (novitaDaMostrare() && !Q.get('misura')) this.apriNovita();
     preparaApp(VERSIONE);
     preparaProve({ cali: (on) => { this.cali = on ? new RegistroCali(this) : null; } });
@@ -376,7 +385,7 @@ class App {
       track: this.track, laps: s.laps, difficulty: s.diff, grid: s.grid,
       playerCar: s.car, playerLivery: s.livery, wet: W.wet, seed: (Date.now() & 0xffff),
       penLimiti: !!s.penLimiti, penContatti: !!s.penContatti, timeTrial: s.modo === 'tempo', nAuto: s.nAuto, danniReali: s.danni === 'meccanici',
-      griglia: this.griglia,
+      griglia: this.griglia, pilota: profilo(),
       autoIA: this.autoIA(W),
       // 27-11: nel time trial il viola dei settori = il tuo migliore di sempre su questa pista e versione
       settoriRecord: s.modo === 'tempo' ? REC.settoriRecord(this.pistaRecord()) : null,
@@ -415,7 +424,9 @@ class App {
         }).catch((e) => { if (this.race === race && remoto.tipo !== 'mio') this.hud.message(`GHOST NON DISPONIBILE · ${String(e.message).toUpperCase()}`, 2600); });
       }
     }
+    // nel time trial la pausa ha solo «Termina la sessione»: la schermata dei giri che segue ha già Rigioca e Menu
     $id('bfinett').classList.toggle('hidden', !this.race.timeTrial);
+    document.querySelector('#pause .pdue').classList.toggle('hidden', !!this.race.timeTrial);
     this.input.sim = s.fisica === 'realistica';
     this.input.pedali = s.pedali || 'manuali';
     // via eventuali effetti di una distruzione precedente
@@ -573,6 +584,7 @@ class App {
         if (a === 'chiudiImp') UI.showScreen('impostazioni', false);
         if (a === 'storico') this.apriStorico();
         if (a === 'record') { UI.apriFoglio(null); this.paginaRec.apri(); }
+        if (a === 'profilo') this.apriProfilo();
         if (a === 'comunicazioni') { UI.apriFoglio('comunicazioni'); this.listaComunicazioni(); COM.segnaLetti(); }
         if (a === 'chiudiStorico') UI.showScreen('storico', false);
         if (a === 'novita') this.apriNovita();
@@ -591,11 +603,29 @@ class App {
   }
 
   /** gara ricominciata (dalla pausa dopo la conferma, o «Rigioca» dai risultati) */
-  ricomincia() { this.confermaNomi(); UI.showScreen('results', false); this.setPause(false); this.go(); }
+  ricomincia() { this.lasciaModulo(); UI.showScreen('results', false); this.setPause(false); this.go(); }
 
-  /** si lasciano i risultati con un nome ancora da confermare: il record si salva col nome scritto (o «pilota»); per la
-   *  classifica mondiale vale solo un nome scritto davvero, senza la sessione non parte */
-  confermaNomi() { $id('rrecord')?._confermaNome?.(); $id('rmondo')?._confermaNome?.(true); }
+  /** si lasciano i risultati col modulo del profilo aperto: vale quello che c'è scritto; vuoto, la sessione non parte */
+  lasciaModulo() { $id('rmondo')?._lascia?.(); }
+
+  /** pulsante del profilo nel menu e casco del giocatore, fotografato quando il menu è già in piedi */
+  preparaProfilo() {
+    const b = $id('bprofilo'), segna = () => { mostraMio(); b.innerHTML = `${cascoMio()}<span>${REC.esc(profilo()?.sigla || 'Profilo')}</span>`; };
+    segna();
+    addEventListener('casco', segna);
+    addEventListener('profilo', () => { segna(); this.recordMenu(); });
+    this.fotoCascoNelMenu();
+  }
+  /** la foto ferma la pagina per un attimo: mai in gara né mentre si parla col server */
+  fotoCascoNelMenu() { if (!this.misura) setTimeout(() => { if (this.mode === 'menu' && !this.paginaPro?.aperta) this.fotoCasco(); }, 2500); }
+  fotoCasco() { preparaMio().catch((e) => console.warn('casco', e)); }
+  async apriProfilo() {
+    UI.apriFoglio(null);
+    const { PaginaProfilo } = await import('./ui/profilo/pagina.js');
+    if (this.mode !== 'menu') return;
+    this.paginaPro ||= new PaginaProfilo($id('profilopag'), this);
+    if (!this.paginaPro.aperta) this.paginaPro.apri();
+  }
 
   /** finestra «sei sicuro?»: testo + etichetta del pulsante + cosa fare; senza testo si chiude */
   conferma(testo, etichetta, fatto) {
@@ -607,9 +637,11 @@ class App {
   /** chiude la cosa più in alto (conferma, storico, novità, pannello del menu, impostazioni); false se non c'era niente */
   chiudiInCima() {
     if ($id('conferma').classList.contains('show')) { this.conferma(null); return true; }
+    if (this.paginaPro?.aperta) { this.paginaPro.indietro(); return true; }
     if ($id('storico').classList.contains('show')) { UI.showScreen('storico', false); return true; }
     if ($id('novita').classList.contains('show')) { UI.showScreen('novita', false); return true; }
-    if (this.mode === 'menu' && this.paginaRec?.aperta) { this.paginaRec.chiudi(); return true; }
+    if (this.mode === 'menu' && this.paginaRec?.telemetriaAperta) { this.paginaRec.chiudiTelemetria(); return true; }
+    if (this.mode === 'menu' && this.paginaRec?.aperta) { if (!this.paginaRec.chiudiElenco()) this.paginaRec.chiudi(); return true; }
     if (this.mode === 'menu' && UI.foglioAperto()) { UI.apriFoglio(null); return true; }
     if ($id('impostazioni').classList.contains('show')) { UI.showScreen('impostazioni', false); return true; }
     return false;
@@ -681,7 +713,7 @@ class App {
     const st = R.standings(), lead = st[0];
     const righe = st.map((c, i) => {
       const gap = i > 0 ? UI.testoDistacco(R, lead, c, true) : '—', gv = R.giroVeloce?.car === c ? UI.ICONA_GIRO_VELOCE : '';
-      return `<tr class="${c === p ? 'io' : ''}"><td class="n">${i + 1}</td><td>${c === p ? 'Tu' : c.nome}${gv}</td><td class="a">${c.spec.nome}</td><td class="t">${gap}</td></tr>`;
+      return `<tr class="${c === p ? 'io' : ''}"><td class="n">${i + 1}</td><td><div class="chi-guida">${chiGuida(c, gv)}</div></td><td class="a">${c.spec.nome}</td><td class="t">${gap}</td></tr>`;
     }).join('');
     el.innerHTML = `<div class="ptit">Giro ${Math.max(1, Math.min(R.laps, p.lap || 1))} di ${R.laps} · ${nome}</div><table class="ptab">${righe}</table><div class="chips">${tempi}</div>`;
   }
@@ -789,7 +821,7 @@ class App {
     if (this.mode === 'race' && this.race?.timeTrial && !this.player.finished && REC.posizione(this.pistaRecord(), 'tempo', this.player.bestValido ?? Infinity) >= 0) {
       this.fineTimeTrial(); return;
     }
-    this.confermaNomi();
+    this.lasciaModulo();
     if (this.mode === 'race' && this._sess && !this._sess.chiusa) this.chiudiSessione(!!this.race?.timeTrial, false);   // lasciata (il time trial non ha un arrivo: conta come finito)
     this.setPause(false);
     this.photo && this.togglePhoto();
@@ -800,6 +832,8 @@ class App {
     this.setupRace(false);
     this.recordMenu();
     this.controllaPosizioni?.();
+    this.aggiornamenti.controlla();
+    this.fotoCascoNelMenu();
   }
 
   // ---------------------------------------------------------------- record
@@ -829,18 +863,22 @@ class App {
 
   // ---------------------------------------------------------------- 11-12: comunicazioni
   /** record del mondo battuti: pallino sul trofeo (record da guardare), sulla campanella (messaggi non letti) e sui circuiti.
-   *  I record si riscaricano ogni 2 minuti mentre si è nel menu (e quando si torna sulla pagina) */
+   *  I record si riscaricano ogni 2 minuti mentre si è nel menu (e quando si torna sulla pagina); insieme si guarda se è
+   *  uscita una versione nuova del gioco */
   avviaComunicazioni() {
     COM.quando((nuovi) => this.aggiornaComunicazioni(nuovi));
     $id('comsvuota').onclick = () => { COM.svuota(); this.listaComunicazioni(); };
     const scarica = () => {
-      if (this.mode !== 'menu' || !MON.server() || document.visibilityState !== 'visible') return;
+      if (this.mode !== 'menu' || document.visibilityState !== 'visible') return;
+      this.aggiornamenti.controlla();
+      if (!MON.server()) return;
       MON.recordMondiali(true).then(() => this.recordMenu()).catch(() => {});
       this.controllaPosizioni();
       this.mandaCoda();
     };
     setInterval(scarica, 120000);
     document.addEventListener('visibilitychange', scarica);
+    this.aggiornamenti.controlla();
     this.controllaPosizioni();
     this.aggiornaComunicazioni([]);
   }
@@ -910,11 +948,16 @@ class App {
   }
 
   /** pannello «Novità» (CHANGELOG.md) */
-  apriNovita() { const el = $id('novtab'); if (!el) return; mostraNovita(el); UI.showScreen('novita', true); }
+  apriNovita() {
+    const el = $id('novtab'); if (!el) return;
+    this.aggiornamenti.apriPannello();
+    mostraNovita(el).then((nuova) => { if (nuova) this.aggiornamenti.proponi(nuova); });
+    UI.showScreen('novita', true);
+  }
 
   /**
-   * all'arrivo: storico subito; il record (se il giro migliore pulito entra nei primi 10) chiede le iniziali
-   * nella schermata dei risultati. Ritorna la funzione da chiamare quando i risultati sono visibili.
+   * all'arrivo: storico e record (se il giro migliore pulito entra nei primi 10) si salvano subito, col nome del profilo.
+   * Ritorna la funzione da chiamare quando i risultati sono visibili.
    */
   salvaRecord(race, pos) {
     if (this.misura) return () => {};      // misura delle prestazioni: guida l'IA, niente record né storico
@@ -932,23 +975,30 @@ class App {
     const k = REC.posizione(pk, cat, best);
     const intest = `<h4>Record · ${this.nomeRecord(vPista)} · ${REC.nomeCategoria(cat)}</h4>`;
     // visibile = false: si è già usciti dai risultati prima che comparissero (menu o «Rigioca» nei 3,5 s dopo l'arrivo):
-    // il record si salva con l'ultimo nome usato e la sessione parte lo stesso, senza scrivere niente a schermo
-    return async (visibile = true) => {
+    // la sessione parte lo stesso, senza scrivere niente a schermo
+    const mostra = k < 0 ? null : this.segnaRecord(pk, cat, k, { tempo: best, comando, vPista, fisica }, intest);
+    return (visibile = true) => {
       const el = $id('rrecord');
       if (!el) return;
       if (k < 0) {
         const nota = Number.isFinite(best) ? `Il tuo giro migliore pulito: ${UI.fmt(best)}` : 'Nessun giro pulito in questa gara (uscite o rimesse in pista): non vale per i record.';
         if (visibile) el.innerHTML = intest + `<p class="rec-vuoto">${nota}</p>` + REC.htmlBoard(REC.board(pk, cat), -1, 5);
-        this.mondiale(pk, cat, undefined, foto);
+        this.mondiale(pk, cat, foto);
         return;
       }
       if (visibile) this.audio.ready && this.audio.lap && this.audio.lap(true);
-      const nome = visibile ? await REC.chiediNome(el, `NUOVO RECORD! ${k + 1}° POSTO · ${UI.fmt(best)}`, REC.ultimoNome()) : REC.ultimoNome() || 'pilota';
-      const idx = REC.aggiungiRecord(pk, cat, { nome, tempo: best, comando, auto: p.spec.nome, meteo: s.meteo, ora: s.ora, fisica, guida: MODELLO.k, vPista, gioco: VERSIONE, data: new Date().toISOString() });
-      if (this.race === race) el.innerHTML = intest + REC.htmlBoard(REC.board(pk, cat), idx);
-      this.recordMenu();
-      this.mondiale(pk, cat, nome, foto);
+      if (visibile) mostra();
+      this.mondiale(pk, cat, foto, mostra);
     };
+  }
+
+  /** salva un record del dispositivo col nome del profilo (senza profilo resta senza nome finché non lo si crea).
+   *  Ritorna la funzione che lo mostra nei risultati, finché sono quelli di questa sessione */
+  segnaRecord(pk, cat, k, voce, intest) {
+    const race = this.race, p = this.player, s = this.settings, el = $id('rrecord');
+    const idx = REC.aggiungiRecord(pk, cat, { nome: profilo()?.nome || '', ...voce, auto: p.spec.nome, specId: p.spec.id, livery: p.livery, meteo: s.meteo, ora: s.ora, guida: MODELLO.k, gioco: VERSIONE, data: new Date().toISOString() });
+    this.recordMenu();
+    return () => { if (this.race === race) el.innerHTML = `<p class="rec-nuovo">Nuovo record, ${k + 1}° posto · ${UI.fmt(voce.tempo)}</p>${intest}${REC.htmlBoard(REC.board(pk, cat), idx)}`; };
   }
 
   /** auto del giocatore distrutta: rallenty in bianco e nero, tunnel nero che si chiude, dopo ~2 s DISTRUTTA; dopo 5,2 s i risultati */
@@ -982,10 +1032,10 @@ class App {
 
   /**
    * 30-11 (fase 3): classifica mondiale nei risultati. Manda il giro valido migliore della sessione col suo ghost (il server
-   * tiene il tuo migliore e lo controlla) e mostra i primi 5 del mondo con la tua posizione. Il nome è quello appena scelto
-   * per il record, se no quello del giocatore mondiale o l'ultimo usato; se non ce n'è nessuno lo chiede qui.
+   * tiene il tuo migliore e lo controlla) e mostra i primi 5 del mondo con la tua posizione. Il nome è quello del
+   * profilo; chi non l'ha ancora lo crea qui, e poi `ridisegna` riscrive il record col nome.
    */
-  async mondiale(pk, cat, nomeScelto, f = this.fotoMondiale()) {
+  async mondiale(pk, cat, f = this.fotoMondiale(), ridisegna = null) {
     const el = $id('rmondo');
     if (!el) return;
     // a schermo solo finché si guardano i risultati di questa sessione; l'invio va avanti anche dopo «Rigioca» o il menu
@@ -995,11 +1045,16 @@ class App {
     if (FISICA_PROVA) { mostra(`<h4>Classifica mondiale</h4><p class="rec-vuoto">Fisica di prova (frenata «${FISICA_PROVA}»): i giri restano sul dispositivo.</p>`); return; }
     const { b, riass } = f, tit = '<h4>Classifica mondiale</h4>';
     if (!f.giri.length) { if (riass) PIL.nonMandata(riass); return; }
-    let nome = nomeScelto || MON.nomeGiocatore() || REC.ultimoNome();
+    let nome = profilo()?.nome;
     // senza giri validi e senza nome non si chiede niente: il tentativo resta nello storico del dispositivo
     if (!nome && !b) { mostra(tit + '<p class="rec-vuoto">Nessun giro pulito: nel mondo entra solo un giro valido.</p>'); if (riass) PIL.nonMandata(riass); return; }
-    if (!nome && qui()) nome = await REC.chiediNome(el, `CLASSIFICA MONDIALE · ${UI.fmt(b.tempo)} · scegli il tuo nome`, '');
-    if (!nome) { if (riass) PIL.nonMandata(riass); return; }     // uscito senza scegliere il nome: niente giocatore nuovo
+    const nuovo = !nome;
+    if (!nome && qui()) { nome = (await chiediProfilo(el))?.nome; if (nome) ridisegna?.(); }
+    if (!nome) {     // senza nome niente giocatore nuovo: il giro resta sul dispositivo
+      mostra(tit + '<p class="rec-vuoto">Il giro resta su questo dispositivo. Puoi creare il tuo profilo quando vuoi, dal menu.</p>');
+      if (riass) PIL.nonMandata(riass);
+      return;
+    }
     mostra(tit + '<p class="rec-vuoto">Invio della sessione…</p>');
     try {
       const r = await MON.inviaSessione({ ...this.corpoSessione(pk, cat, f), nome, pos: f.pos, avversari: f.avversari });
@@ -1018,7 +1073,7 @@ class App {
     } catch (e) {
       mostra(tit + `<p class="rec-vuoto">Sessione non mandata: ${String(e.message).replace(/[<>&]/g, '')}</p>`);
       if (riass) PIL.nonMandata(riass);
-    }
+    } finally { if (nuovo && qui()) this.fotoCasco(); }
   }
 
   /** quello che serve a mandare la sessione al mondo, preso subito alla fine: «Rigioca» o il menu prima del nome rifanno la
@@ -1056,17 +1111,18 @@ class App {
     S.riass = riass;
     const alServer = !!MON.server() && !FISICA_PROVA && (risultati || (!!MON.idGiocatore() && giri.length > 0));
     PIL.registra(riass, alServer);
+    if (!FISICA_PROVA) segnaGara(riass.pista, race, p, riass.finita ? pos : null, riass.data);
     PIL.evento('fine', { pista: riass.pista, modalita: cat, comando: riass.comando, qual: this.mondo?.qualitaAttuale?.() || s.qual, gioco: VERSIONE, ...PIL.dispositivo(DISPOSITIVO_TOCCO),
       fps: S.fn > 30 ? Math.round((S.fn / S.ft) * 10) / 10 : null, durata: Math.round(this.raceClock || riass.secondi), km: Math.round(riass.metri / 100) / 10, finita: riass.finita });
     // senza schermata dei risultati (lasciata): i giri vanno lo stesso al tuo storico
-    if (!risultati && alServer) MON.inviaSessione({ ...this.corpoSessione(this.pistaRecord(), cat, this.fotoMondiale()), nome: MON.nomeGiocatore(), pos: null, avversari: riass.avversari }).catch((e) => { console.warn('sessione lasciata', e); PIL.nonMandata(riass); });
+    if (!risultati && alServer) MON.inviaSessione({ ...this.corpoSessione(this.pistaRecord(), cat, this.fotoMondiale()), nome: profilo()?.nome, pos: null, avversari: riass.avversari }).catch((e) => { console.warn('sessione lasciata', e); PIL.nonMandata(riass); });
     return riass;
   }
 
   /** i campi di POST /sessione comuni a partite finite e lasciate */
   corpoSessione(pk, cat, f) {
     const p = f.p, b = f.b, r = f.riass || {};
-    return { pista: pk, modalita: cat, giri: f.giri, comando: f.comando, tempo: b?.tempo, ghost: b?.dati,
+    return { pista: pk, modalita: cat, giri: f.giri, comando: f.comando, tempo: b?.tempo, ghost: b ? chiudiGhost(b.dati, b.canali) : undefined,
       auto: p.spec.nome, specId: p.spec.id, specIdx: p.specIdx, livery: p.livery, meteo: f.meteo, ora: f.ora, fisica: f.fisica, guida: MODELLO.k, gioco: VERSIONE,
       metri: r.metri, secondi: r.secondi, vmax: r.vmax, lunghezza: r.lunghezza, penalita: r.penalita, nPenalita: r.nPenalita, distrutta: r.distrutta, finita: r.finita };
   }
@@ -1078,7 +1134,7 @@ class App {
     return p.lapTimes.map((t, i) => ({ tempo: v[i] === false ? null : +t.toFixed(3), valido: v[i] !== false, sett: gs[i] ? gs[i].map((x) => +x.t.toFixed(3)) : null, comando: this._catGiri[i] || null }));
   }
 
-  /** fine della sessione di time trial: elenco dei giri, record (iniziali) e storico */
+  /** fine della sessione di time trial: elenco dei giri, record e storico */
   fineTimeTrial() {
     const race = this.race, p = this.player, s = this.settings;
     if (!race || !race.timeTrial) return;
@@ -1106,12 +1162,9 @@ class App {
     const intest = `<h4>Record · ${this.nomeRecord(vPista)} · ${REC.nomeCategoria(cat)}</h4>`;
     if (k < 0) { el.innerHTML = intest + REC.htmlBoard(REC.board(pk, cat), -1, 5); this.mondiale(pk, cat); return; }
     const foto = this.fotoMondiale();
-    REC.chiediNome(el, `NUOVO RECORD! ${k + 1}° POSTO · ${UI.fmt(best)}`, REC.ultimoNome()).then((nome) => {
-      const idx = REC.aggiungiRecord(pk, cat, { nome, tempo: best, comando, auto: p.spec.nome, meteo: s.meteo, ora: s.ora, fisica, guida: MODELLO.k, vPista, gioco: VERSIONE, data: new Date().toISOString() });
-      if (this.race === race) el.innerHTML = intest + REC.htmlBoard(REC.board(pk, cat), idx);
-      this.recordMenu();
-      this.mondiale(pk, cat, nome, foto);
-    });
+    const mostra = this.segnaRecord(pk, cat, k, { tempo: best, comando, vPista, fisica }, intest);
+    mostra();
+    this.mondiale(pk, cat, foto, mostra);
   }
 
   // ---------------------------------------------------------------- ciclo
@@ -1209,6 +1262,9 @@ class App {
     }
     if (this.mode === 'loading') return;
     this.padFrame(dt);
+    if (this.paginaPro?.aperta) return;           // la pagina del profilo copre tutto e disegna da sé
+    // pagina dei record aperta: copre tutto, si disegna solo il suo palco (niente pista dietro né vetrina)
+    if (this.mode === 'menu' && this.paginaRec?.aperta) { this.paginaRec.disegna(dt); return; }
     // vetrina dell'auto: solo col menu davanti
     if (this.mode === 'menu' && this.vetrina && $id('menu').classList.contains('show')) this.vetrina.disegna(dt);
     if (!this.mondo || !this.race) return;        // la prima pista si sta ancora costruendo dietro il menu
@@ -1337,7 +1393,7 @@ class App {
         // tipo di comando del giro: il più aiutato fra quelli usati (REC.PIU_AIUTATO: telefono, tastiera, controller)
         const com = REC.comandoDelGiro(this._comGiro);
         this._catGiri[this.player.lapTimes.length - 1] = com;
-        if (e.valido && e.campioni && e.campioni.length > 50 && !(e.tempo >= (this._mBest?.tempo ?? Infinity))) this._mBest = { tempo: e.tempo, dati: datiGhost(e.campioni), comando: com };
+        if (e.valido && e.campioni && e.campioni.length > 50 && !(e.tempo >= (this._mBest?.tempo ?? Infinity))) this._mBest = { tempo: e.tempo, canali: CANALI, dati: datiGhost(e.campioni), comando: com };
         if (race.timeTrial) {
           this.audio.ready && this.audio.lap(e.best);
           const g = this.ghost && this.ghost.g;
@@ -1378,7 +1434,7 @@ class App {
         const box = $id('hdanni');
         box.classList.remove('lampo'); void box.offsetWidth; box.classList.add('lampo');
         if (e.a > 0.3 && !this.player.distrutta) this.hud.message(`DANNI · ${e.zona.toUpperCase()}`, 1600);
-      } else if (e.t === 'giroVeloce') this.hud.giroVeloce(e, race);
+      } else if (e.t === 'giroVeloce') this.hud.giroVeloce(e);
       else if (e.t === 'rilancio') this.hud.message('RILANCIO', 900);
       else if (e.t === 'reset' && e.car === this.player) { this.hud.message('IN PISTA', 900); this.hud.lento = 0; }
       else if (e.t === 'giroNonValido' && e.car === this.player && race.timeTrial) this.hud.message('GIRO NON VALIDO', 1600);

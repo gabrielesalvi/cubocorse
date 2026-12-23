@@ -11,7 +11,7 @@
 // del tutto visibili quando si tolgono le mani (23-11, Gabriele).
 // Gas automatico e freno automatico (src/sim/pedali.js) si accendono a parte, con tutte le combinazioni.
 // Produce lo stesso pacchetto della tastiera e del controller (Input.sample in main.js), col tipo 'telefono': in classifica
-// un solo simbolo per il telefono, qualunque sia il comando (23-11). I tasti seguono il dito: si scivola da ◀ a ▶.
+// un solo simbolo per il telefono, qualunque sia il comando (23-11). I tasti seguono il dito: si scivola da sinistra a destra.
 import { PedaliAutomatici } from '../sim/pedali.js';
 import { MODELLO } from '../sim/car.js';
 import { LEVA, CURSORE, raggioLeva, leggiLeva, leggiCursore, posizioneCursore } from './leve.js';
@@ -23,9 +23,29 @@ export const DISPOSITIVO_TOCCO = Q.get('tocco') ? Q.get('tocco') === '1'
   : (matchMedia('(pointer: coarse)').matches && (navigator.maxTouchPoints || 0) > 0);
 const MANI_VIA = 0.4;      // s senza dita sullo schermo prima che i comandi tornino del tutto visibili
 
-// pedali disegnati: il gas come un pedale «a organo» incernierato in basso, il freno come una piastra larga sul braccio
-const SVG_GAS = `<svg class="psvg" viewBox="0 0 60 104" aria-hidden="true"><rect class="cern" x="14" y="96" width="32" height="7" rx="3"/><path class="piastra" d="M8 6q0-4 4-4h36q4 0 4 4l-3 84q0 5-5 5H16q-5 0-5-5z"/><path class="righe" d="M15 16h30M15 26h30M15 36h30M15 46h30M15 56h30M15 66h30M15 76h30M15 86h30"/></svg>`;
-const SVG_FRENO = `<svg class="psvg" viewBox="0 0 80 96" aria-hidden="true"><path class="braccio" d="M36 0h8v34h-8z"/><rect class="piastra" x="4" y="30" width="72" height="62" rx="12"/><path class="righe" d="M14 42h52M14 50h52M14 58h52M14 66h52M14 74h52M14 82h52"/></svg>`;
+// Pedali disegnati come piastre sportive: vetro scuro con le asole, barra colorata in fondo e un livello che sale dal basso
+// quanto il pedale è premuto davvero (anche col gas o il freno automatico). Il gas è stretto e alto, il freno largo.
+// I colori e le sfumature stanno nel <svg> nascosto (DEFS), una volta sola per tutti i pedali.
+const asole = (x, y0, n, w, passo) => Array.from({ length: n }, (_, k) => `<rect class="asola" x="${x}" y="${y0 + k * passo}" width="${w}" height="5" rx="2.5"/>`).join('');
+const DEFS = `<svg class="tdefs" width="0" height="0" aria-hidden="true"><defs>
+  <linearGradient id="tc-vetro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a404a" stop-opacity=".78"/><stop offset="1" stop-color="#101318" stop-opacity=".82"/></linearGradient>
+  <linearGradient id="tc-gas" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#3bd16f" stop-opacity=".85"/><stop offset="1" stop-color="#3bd16f" stop-opacity=".35"/></linearGradient>
+  <linearGradient id="tc-freno" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff3b2f" stop-opacity=".85"/><stop offset="1" stop-color="#ff3b2f" stop-opacity=".35"/></linearGradient>
+  <clipPath id="tc-cgas"><path d="M11 3h48a6 6 0 0 1 6 6l-3 106a8 8 0 0 1-8 8H16a8 8 0 0 1-8-8L5 9a6 6 0 0 1 6-6z"/></clipPath>
+  <clipPath id="tc-cfreno"><rect x="3" y="3" width="90" height="104" rx="16"/></clipPath></defs></svg>`;
+const SVG_GAS = `<svg class="psvg" viewBox="0 0 70 126" aria-hidden="true"><path class="piastra" d="M11 3h48a6 6 0 0 1 6 6l-3 106a8 8 0 0 1-8 8H16a8 8 0 0 1-8-8L5 9a6 6 0 0 1 6-6z"/>
+  <rect class="livello" clip-path="url(#tc-cgas)" x="0" y="0" width="70" height="126" fill="url(#tc-gas)"/>${asole(19, 30, 7, 32, 11)}<rect class="accento" x="18" y="110" width="34" height="5" rx="2.5"/></svg>`;
+const SVG_FRENO = `<svg class="psvg" viewBox="0 0 96 110" aria-hidden="true"><rect class="piastra" x="3" y="3" width="90" height="104" rx="16"/>
+  <rect class="livello" clip-path="url(#tc-cfreno)" x="0" y="0" width="96" height="110" fill="url(#tc-freno)"/>${asole(16, 36, 5, 28, 11)}${asole(52, 36, 5, 28, 11)}<rect class="accento" x="20" y="94" width="56" height="5" rx="2.5"/></svg>`;
+// icone dei tasti in SVG: i simboli ◀ ▶ su iPhone diventano emoji
+const ico = (d) => `<svg class="tico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICONE = {
+  sx: ico('<path d="M15.5 4.5 8 12l7.5 7.5"/>'), dx: ico('<path d="M8.5 4.5 16 12l-7.5 7.5"/>'),
+  pausa: ico('<rect class="pieno" x="6" y="5" width="4" height="14" rx="1.2"/><rect class="pieno" x="14" y="5" width="4" height="14" rx="1.2"/>'),
+  visuale: ico('<rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="M16 10.5 22 7v10l-6-3.5"/>'),
+  recupera: ico('<path d="M4.5 12a7.5 7.5 0 1 0 2.3-5.4"/><path d="M4 3.5v4.5h4.5"/>'),
+  centra: ico('<circle cx="12" cy="12" r="8"/><circle class="pieno" cx="12" cy="12" r="2.2"/>'),
+};
 
 export class Telefono {
   constructor(app) {
@@ -63,13 +83,13 @@ export class Telefono {
     const hud = $id('hud');
     const el = document.createElement('div');
     el.id = 'tocco';
-    el.innerHTML = `
+    el.innerHTML = `${DEFS}
       <div class="tz tsx" data-zona="sx">
-        <button class="tt sterzo" data-k="sx" aria-label="Sinistra">◀</button><button class="tt sterzo" data-k="dx" aria-label="Destra">▶</button>
+        <button class="tt sterzo" data-k="sx" aria-label="Sinistra">${ICONE.sx}</button><button class="tt sterzo" data-k="dx" aria-label="Destra">${ICONE.dx}</button>
         <button class="tt pedale freno freno-sx" data-k="freno" aria-label="Freno">${SVG_FRENO}<span class="etichetta">FRENO</span></button>
       </div>
       <div class="zleva" aria-label="Leva dello sterzo"></div>
-      <div class="leva riposo" aria-hidden="true"><div class="lbase"><i class="lfreccia">◀</i><i class="lfreccia">▶</i></div><div class="lpomo"></div></div>
+      <div class="leva riposo" aria-hidden="true"><div class="lbase"><i class="lfreccia">${ICONE.sx}</i><i class="lfreccia">${ICONE.dx}</i></div><div class="lpomo"></div></div>
       <div class="tz tdx" data-zona="dx">
         <button class="tt mano" data-k="mano" aria-label="Freno a mano">FRENO<br>A MANO</button>
         <button class="tt pedale freno freno-dx" data-k="freno" aria-label="Freno">${SVG_FRENO}<span class="etichetta">FRENO</span></button>
@@ -80,10 +100,10 @@ export class Telefono {
           <span class="etichetta csu">GAS</span><span class="etichetta cgiu">FRENO</span></div>
       </div>
       <div class="tbar">
-        <button class="tb" data-azione="pausa" aria-label="Pausa">❚❚</button>
-        <button class="tb" data-azione="visuale" aria-label="Cambia visuale">◉</button>
-        <button class="tb" data-azione="recupera" aria-label="Rimetti in pista">↺</button>
-        <button class="tb solo-incl" data-azione="centra" aria-label="Centra lo sterzo">⊙</button>
+        <button class="tb" data-azione="pausa" aria-label="Pausa">${ICONE.pausa}</button>
+        <button class="tb" data-azione="visuale" aria-label="Cambia visuale">${ICONE.visuale}</button>
+        <button class="tb" data-azione="recupera" aria-label="Rimetti in pista">${ICONE.recupera}</button>
+        <button class="tb solo-incl" data-azione="centra" aria-label="Centra lo sterzo">${ICONE.centra}</button>
       </div>`;
     hud.appendChild(el);
     this.el = el;
@@ -338,9 +358,19 @@ export class Telefono {
     if (mani !== this._mani) { this._mani = mani; this.el.classList.toggle('mani', mani); }
   }
 
+  /** quanto sono premuti davvero gas e freno (anche in automatico): il livello colorato dentro i pedali */
+  _livelli(car) {
+    if (!this.el || !car) return;
+    if (!this._ped) this._ped = { gas: [...this.el.querySelectorAll('.tt.gas')], freno: [...this.el.querySelectorAll('.tt.freno')], g: -1, f: -1 };
+    const P = this._ped, g = Math.round((car.throttle || 0) * 20) / 20, f = Math.round((car.brake || 0) * 20) / 20;
+    if (g !== P.g) { P.g = g; for (const b of P.gas) b.style.setProperty('--p', g); }
+    if (f !== P.f) { P.f = f; for (const b of P.freno) b.style.setProperty('--p', f); }
+  }
+
   /** a ogni fotogramma: vista dei comandi; brevi impulsi sui cordoli e fuori pista (Android) */
   frame(dt, car, guida) {
     this._vista(dt);
+    this._livelli(car);
     if (!guida || !car || !this.inUso() || !navigator.vibrate) return;
     this._vt = (this._vt || 0) - dt;
     if (this._vt > 0) return;
@@ -371,7 +401,7 @@ const CHIAVE_AVVISO_HOME = 'cubo-corse-avviso-home';
  * con «apri in Safari»)
  */
 export function preparaApp(versione) {
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(`sw.js?v=${encodeURIComponent(versione + '-9980e89')}`).catch((e) => console.warn('service worker', e));
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(`sw.js?v=${encodeURIComponent(versione + '-a2d7033')}`).catch((e) => console.warn('service worker', e));
   document.body.classList.toggle('come-app', COME_APP);
   const header = document.querySelector('#menu header');
   if (!header || COME_APP) return;

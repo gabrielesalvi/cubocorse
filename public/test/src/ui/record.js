@@ -6,13 +6,12 @@
 // 21-11 (Cubo Corse 1.0): la pista nella chiave porta la sua versione («roncadelle-B@v2»): una classifica per versione
 // della pista (ui/versioni.js). I record fatti fino ad allora restano dove sono e diventano la v1 (decisione di Gabriele).
 // 21-11 sera (Gabriele): tastiera e controller nella STESSA classifica (tutti contro tutti), con un simbolo del comando usato
-// accanto al tempo (chiave v4: le classifiche v3 tastiera e controller unite); al posto delle 3 iniziali da cabinato un nome
-// di sole lettere, al massimo 8, scritto nella casella. Le chiavi vecchie (v2, v3) restano nel browser come copia.
-
-import { verificaNome, vietatoSubito, caricaLista } from './nomi.js';
+// accanto al tempo (chiave v4: le classifiche v3 tastiera e controller unite). Il nome viene dal profilo
+// (ui/profilo/). Le chiavi vecchie (v2, v3) restano nel browser come copia.
 
 const KEY = 'cubo-corse-record-v4', KEY_V3 = 'cubo-corse-record-v3', KEY_V2 = 'cubo-corse-record-v2', KEY_V1 = 'cubo-corse-record-v1';
-const MAX_BOARD = 10, MAX_STORICO = 50, MAX_NOME = 8;
+const MAX_BOARD = 10, MAX_STORICO = 50;
+export const MAX_NOME = 20;
 export const MODI = { arcade: 'Arcade', realistica: 'Realistica' };
 export const MODALITA = { gara: 'Gara', tempo: 'Time trial' };
 // 22-11 (fase 1): il telefono nella stessa classifica col suo simbolo. 23-11 (Gabriele): un solo simbolo «Telefono»,
@@ -108,9 +107,17 @@ export function aggiungiRecord(pista, cat, voce) {
   const k = chiave(pista, cat);
   const b = (d.boards[k] || []).concat([voce]).sort((a, c) => a.tempo - c.tempo).slice(0, MAX_BOARD);
   d.boards[k] = b;
-  d.ultimoNome = voce.nome;
+  if (voce.nome) d.ultimoNome = voce.nome;
   save(d);
   return b.indexOf(voce);
+}
+
+/** mette il nome del profilo sui record senza nome (o «pilota», come li salvava il gioco prima) e su quelli col nome vecchio */
+export function battezza(nome, prima) {
+  const d = load();
+  for (const b of Object.values(d.boards)) for (const r of b) if (!r.nome || r.nome === 'pilota' || r.nome === prima) r.nome = nome;
+  d.ultimoNome = nome;
+  save(d);
 }
 
 export function aggiungiStorico(voce) {
@@ -129,7 +136,7 @@ export function ultimoNome() {
   return n === 'AAA' ? '' : pulisciNome(n);
 }
 
-const fmt = (t) => {
+export const fmt = (t) => {
   if (!Number.isFinite(t)) return '—';
   const m = Math.floor(t / 60), s = t - m * 60;
   return `${m}:${s.toFixed(3).padStart(6, '0')}`;
@@ -137,12 +144,19 @@ const fmt = (t) => {
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const METEO_ICONA = { sereno: '☀', nuvoloso: '☁', pioggia: '☂' };
 
+/** distacco dal primo: «+0.412», oltre il minuto «+1:02.345»; vuoto per il primo e per i tempi mancanti */
+export function distacco(tempo, primo) {
+  const d = tempo - primo;
+  if (!Number.isFinite(d) || d < 0.0005) return '';                   // lo stesso tempo (anche con gli arrotondamenti)
+  return `+${d >= 60 ? fmt(d) : d.toFixed(3)}`;
+}
+
 /** tabella dei record in stile cabinato; `evidenzia` = indice della riga appena inserita */
 export function htmlBoard(b, evidenzia = -1, righe = MAX_BOARD) {
   if (!b.length) return '<p class="rec-vuoto">Ancora nessun record. Il primo giro pulito è tuo.</p>';
   const ord = ['1°', '2°', '3°', '4°', '5°', '6°', '7°', '8°', '9°', '10°'];
   return `<table class="rec-tab">${b.slice(0, righe).map((r, i) => `<tr class="${i === evidenzia ? 'nuovo' : ''}${i === 0 ? ' primo' : ''}">
-    <td class="r">${ord[i]}</td><td class="n">${esc(String(r.nome || '').toLocaleLowerCase('it'))}</td><td class="t">${fmt(r.tempo)}</td><td class="c">${iconaComando(r.comando)}</td>
+    <td class="r">${ord[i]}</td><td class="n">${esc(r.nome || 'Tu')}</td><td class="t">${fmt(r.tempo)}</td><td class="g">${distacco(r.tempo, b[0].tempo)}</td><td class="c">${iconaComando(r.comando)}</td>
     <td class="a">${esc(r.auto || '')}</td><td class="m" title="${esc(r.meteo || '')}">${METEO_ICONA[r.meteo] || ''}</td><td class="d" title="${esc(r.gioco ? `Cubo Corse ${r.gioco}` : 'prima della 1.0')}">${esc((r.data || '').slice(0, 10))}</td></tr>`).join('')}</table>`;
 }
 
@@ -150,10 +164,11 @@ export function htmlBoard(b, evidenzia = -1, righe = MAX_BOARD) {
  *  primi. `evidenzia` = evidenzia la tua riga (record appena mandato) */
 export function htmlMondiale(c, evidenzia = false, sfida = false) {
   if (!c.righe.length) return '<p class="rec-vuoto">Ancora nessun tempo nel mondo su questa pista. Il primo giro pulito è tuo.</p>';
+  const primo = c.righe[0].pos === 1 ? c.righe[0].tempo : NaN;
   const riga = (r) => `<tr class="${r.mio ? 'mio' : ''}${r.mio && evidenzia ? ' nuovo' : ''}${r.pos === 1 ? ' primo' : ''}">
-    <td class="r">${r.pos}°</td><td class="n">${esc(r.nome)}</td><td class="t">${fmt(r.tempo)}</td><td class="c">${iconaComando(r.comando)}</td>
+    <td class="r">${r.pos}°</td><td class="n">${esc(r.nome)}</td><td class="t">${fmt(r.tempo)}</td><td class="g">${distacco(r.tempo, primo)}</td><td class="c">${iconaComando(r.comando)}</td>
     <td class="a">${esc(r.auto || '')}</td><td class="m" title="${esc(r.meteo || '')}">${METEO_ICONA[r.meteo] || ''}</td><td class="d">${esc((r.data || '').slice(0, 10))}</td>${sfida ? `<td class="sf">${r.ghost && !r.mio ? `<button class="sfida" data-pos="${r.pos}" title="Sfida il ghost di ${esc(r.nome)} in time trial">Sfida</button>` : ''}</td>` : ''}</tr>`;
-  const fuori = c.mio && !c.righe.some((r) => r.mio) ? `<tr class="sep"><td colspan="${sfida ? 8 : 7}">…</td></tr>${riga(c.mio)}` : '';
+  const fuori = c.mio && !c.righe.some((r) => r.mio) ? `<tr class="sep"><td colspan="${sfida ? 9 : 8}">…</td></tr>${riga(c.mio)}` : '';
   return `<table class="rec-tab mondo">${c.righe.map(riga).join('')}${fuori}</table><div class="rec-tot">${c.totale} ${c.totale === 1 ? 'pilota' : 'piloti'} nel mondo</div>`;
 }
 
@@ -165,61 +180,10 @@ export function htmlStorico(lista, nomiPiste) {
     <td>${fmt(g.best)}${g.bestValido === false ? ' <span class="pen" title="nessun giro pulito">*</span>' : ''}</td><td>${esc(g.auto)}</td></tr>`).join('')}</table>`;
 }
 
-/** solo lettere (anche accentate), al massimo 8, sempre minuscole (27-11, Gabriele: Rossi = rossi = ROSSI, si scrive rossi) */
-export const pulisciNome = (t) => String(t || '').replace(/[^\p{L}]/gu, '').toLocaleLowerCase('it').slice(0, MAX_NOME);
-
-/**
- * 21-11 sera (Gabriele): il nome del record, sole lettere (niente numeri), al massimo 8, in una casella di testo; Invio o
- * OK conferma. Al posto dell'inserimento da cabinato a 3 lettere. Col controller si conferma il nome già scritto (l'ultimo
- * usato). Ritorna una Promise con il nome; vuoto → «Pilota».
- * 22-11 (fase 1, corretto la sera su richiesta di Gabriele): il controllo del nome si fa MENTRE si scrive e il risultato
- * compare sotto la casella. Nome vietato → «Questo nome non si può usare…» e OK non lo accetta. Nome già usato da un altro
- * giocatore nella classifica mondiale → solo avviso sotto, e OK lo salva al primo clic (mai due clic).
- * Uscendo dai risultati senza OK, un nome vietato diventa «Pilota».
- */
-export function chiediNome(el, titolo, nome = '') {
-  caricaLista();
-  return new Promise((resolve) => {
-    el.innerHTML = `<div class="arcade"><div class="arc-tit">${titolo}</div>
-      <label class="nome-rec"><span>Il tuo nome</span><input type="text" maxlength="${MAX_NOME}" autocomplete="nickname" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(pulisciNome(nome))}" placeholder="pilota"></label>
-      <div class="arc-aiuto">solo lettere minuscole, al massimo ${MAX_NOME} · <b>Invio</b> per confermare</div>
-      <div class="arc-avviso" role="status" hidden></div>
-      <button class="go arc-ok">OK</button></div>`;
-    const inp = el.querySelector('input'), ok = el.querySelector('.arc-ok'), avviso = el.querySelector('.arc-avviso');
-    let fatto = false, giro = 0;
-    const MSG_VIETATO = 'Questo nome non si può usare, scegline un altro.';
-    const mostra = (testo, tipo) => { avviso.textContent = testo; avviso.className = `arc-avviso ${tipo}`; avviso.hidden = !testo; };
-    // controllo mentre si scrive (con una piccola attesa, per non chiedere al server a ogni lettera); conta solo l'ultimo
-    const controlla = async () => {
-      const g = ++giro, n = pulisciNome(inp.value);
-      if (!n) { mostra('', ''); return; }
-      const { vietato, usato } = await verificaNome(n);
-      if (g !== giro || fatto) return;
-      if (vietato) mostra(MSG_VIETATO, 'no');
-      else if (usato) mostra(`C'è già un «${n}» in classifica: se vuoi, scegline un altro.`, 'attenzione');
-      else mostra('', '');
-    };
-    let attesa = 0;
-    inp.oninput = () => { const v = pulisciNome(inp.value); if (v !== inp.value) inp.value = v; clearTimeout(attesa); attesa = setTimeout(controlla, 350); };
-    const chiudi = (n) => { if (fatto) return; fatto = true; clearTimeout(attesa); inp.disabled = true; ok.disabled = true; delete el._confermaNome; resolve(n); };
-    // OK: un clic solo. Blocca soltanto un nome vietato (il filtro è locale, la risposta è immediata); un nome già usato si salva
-    const fine = async () => {
-      if (fatto) return;
-      const n = pulisciNome(inp.value) || 'pilota';
-      await caricaLista();
-      if (fatto) return;
-      if (vietatoSubito(n)) { giro++; mostra(MSG_VIETATO, 'no'); inp.focus(); inp.select(); return; }
-      chiudi(n);
-    };
-    controlla();          // anche il nome già scritto (l'ultimo usato) si controlla subito
-    // uscendo dai risultati senza OK il record si salva lo stesso (main.js); un nome vietato diventa «Pilota».
-    // vuotoOk: casella vuota → '' (la classifica mondiale non crea un giocatore «pilota» che nessuno ha scelto)
-    el._confermaNome = (vuotoOk) => { const n = pulisciNome(inp.value), nessuno = vuotoOk ? '' : 'pilota'; chiudi(!n || vietatoSubito(n) ? nessuno : n); };
-    inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); fine(); } };
-    ok.onclick = fine;
-    setTimeout(() => { inp.focus(); inp.select(); }, 50);
-  });
-}
+/** nome mentre si scrive: solo lettere (anche accentate) e spazi, uno alla volta */
+export const pulisciNomeScritto = (t) => String(t || '').normalize('NFC').replace(/[^\p{L} ]/gu, '').replace(/ +/g, ' ').replace(/^ /, '').slice(0, MAX_NOME);
+/** nome da salvare o arrivato da fuori */
+export const pulisciNome = (t) => pulisciNomeScritto(t).trimEnd();
 
 // ------------------------------------------------------------------ settori (27-11)
 // Migliori di sempre per settore, per pista e versione (pistaRecord), solo dal time trial: servono al viola nel time trial.

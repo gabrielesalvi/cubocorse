@@ -2,10 +2,11 @@
 // Fase 0 (20-11-2026): un solo menu per le piste di Cubo Corse e di Circuit Studio. Ora, meteo, qualità e filtri
 // dipendono dal mondo che disegna la pista (voxel o pacchetto): li passa main.js.
 import { server, recordInCache } from './mondiale.js';
-import { board, iconaModalita, esc } from './record.js';
+import { board, iconaModalita } from './record.js';
 import { versionePista, chiaveRecord } from './versioni.js';
 import { CARS } from '../sim/car.js';
 import { LIVREE } from '../sim/race.js';
+import { chiGuida } from './profilo/caschi.js';
 import { novitaTraccia } from './comunicazioni.js';   // 11-12: record battuti
 
 const $ = (id) => document.getElementById(id);
@@ -152,8 +153,10 @@ export function buildMenu(settings, tracks, cb, mondi) {
     $('varianti').querySelectorAll('.vr').forEach((b) => b.onclick = () => scegli(b.dataset.id));
     aggiornaRecordVarianti();
     aggiornaNovitaPista();
-    if (pac) seg('versione', t.versioni.map((v) => [v.k, `${v.k} · ${v.nome}`, v.descrizione]), 'versione');
-    else $('versione').innerHTML = '<button disabled class="unica">Versione unica</button>';
+    // con una versione sola (la A è nascosta) non c'è niente da scegliere
+    const piuVersioni = pac && t.versioni.length > 1;
+    $('versione').classList.toggle('hidden', !piuVersioni);
+    if (piuVersioni) seg('versione', t.versioni.map((v) => [v.k, `${v.k} · ${v.nome}`, v.descrizione]), 'versione');
     $('tpistaic').innerHTML = outlineSVG(t.outline);
     $('tpista').textContent = t.nome;
     atmosfera();
@@ -273,8 +276,9 @@ export function buildMenu(settings, tracks, cb, mondi) {
     $('tatm').textContent = `${M.ORE[settings.ora]?.nome || ''} · ${M.METEO[settings.meteo]?.nome || ''}`;
   };
   $('menu').addEventListener('click', () => requestAnimationFrame(riassunti));
-  // pannelli da destra: uno per tessera (pista, sessione, atmosfera, record)
-  document.querySelectorAll('#menu [data-foglio]').forEach((b) => { b.onclick = () => apriFoglio(b.dataset.foglio); });
+  // un pannello per tessera, al centro sopra l'auto; la colonna resta in vista: un'altra tessera cambia pannello, la stessa
+  // lo chiude
+  document.querySelectorAll('#menu [data-foglio]').forEach((b) => { b.onclick = () => apriFoglio(foglioAperto() === b.dataset.foglio ? null : b.dataset.foglio); });
   // impostazioni: categorie a sinistra
   document.querySelectorAll('#impostazioni .cat').forEach((b) => { b.onclick = () => categoria(b.dataset.cat); });
   $('go').onclick = () => cb.go();
@@ -282,15 +286,22 @@ export function buildMenu(settings, tracks, cb, mondi) {
   riassunti();
 }
 
-/** pannello del menu che entra da destra (null = chiude) */
+/** pannello del menu, al centro sopra l'auto (null = chiude); la sua tessera nella colonna si accende */
 export function apriFoglio(nome) {
   const prima = foglioAperto();
   document.querySelectorAll('#menu .foglio').forEach((f) => f.classList.toggle('aperto', f.dataset.f === nome));
+  document.querySelectorAll('#menu .tessera').forEach((t) => t.classList.toggle('aperta', t.dataset.foglio === nome));
   $('menu').classList.toggle('con-foglio', !!nome);
   // 27-11: la pista si costruisce quando si chiude il pannello Pista, non a ogni tocco (sul telefono laggava)
   if (prima === 'pista' && nome !== 'pista') $('menu').dispatchEvent(new Event('pista-scelta'));
 }
 export const foglioAperto = () => document.querySelector('#menu .foglio.aperto')?.dataset.f || null;
+
+/** LB/RB del controller nel menu: il pannello della tessera prima o dopo (da chiuso, il primo o l'ultimo) */
+export function cambiaFoglio(d) {
+  const nomi = [...document.querySelectorAll('#menu .tessera')].map((t) => t.dataset.foglio), k = nomi.indexOf(foglioAperto());
+  apriFoglio(nomi[k < 0 ? (d > 0 ? 0 : nomi.length - 1) : (k + d + nomi.length) % nomi.length]);
+}
 
 /** parte delle impostazioni in vista (la stessa nel menu e nella pausa) */
 export function categoria(cat) {
@@ -364,7 +375,7 @@ export class HUD {
   constructor() {
     this.el = {
       pos: $('hpos'), lap: $('hlap'), laps: $('hlaps'), cur: $('hcur'), best: $('hbest'), last: $('hlast'),
-      corner: $('hcorner'), msg: $('hmsg'), board: $('hboard'), spd: $('hspd'), gear: $('hgear'), rev: $('hrev'), lights: $('lights'), cam: $('cam'),
+      corner: $('hcorner'), msg: $('hmsg'), board: $('hboard'), spd: $('hspd'), gear: $('hgear'), rev: $('hrev'), gas: $('hgas'), freno: $('hfreno'), lights: $('lights'), cam: $('cam'),
     };
     this.mm = $('minimap').getContext('2d');
     this.msgT = 0;
@@ -376,10 +387,9 @@ export class HUD {
     this._corner = '';
   }
   /** riquadro a sinistra: giro veloce della gara (di chiunque), per 4 s */
-  giroVeloce(e, race) {
+  giroVeloce(e) {
     if (!e.annuncia) return;
-    const L = LIVREE[e.car.livery] || LIVREE[0], chi = e.car === race.player ? 'Tu' : esc(e.car.nome);
-    $('hgv').innerHTML = `${ICONA_GIRO_VELOCE}<small>Giro veloce</small><span class="num" style="background:${hex(L.base)};color:${hex(L.sec)}">${e.car.num}</span><b>${chi}</b><i>${fmt(e.tempo)}</i>`;
+    $('hgv').innerHTML = `${ICONA_GIRO_VELOCE}<small>Giro veloce</small>${chiGuida(e.car)}<i>${fmt(e.tempo)}</i>`;
     $('hgv').classList.add('on');
     this._gvT = 4;
   }
@@ -403,8 +413,8 @@ export class HUD {
       this._storia.set(c, h);
       // davanti: distacco che scende = lo stai prendendo; dietro: distacco che sale = lo stai staccando
       const d = h.length > TENDENZA_PASSI ? sec - h[0] : 0, meglio = davanti ? d < -0.05 : d > 0.05, peggio = davanti ? d > 0.05 : d < -0.05;
-      const L = LIVREE[c.livery] || LIVREE[0], gv = race.giroVeloce?.car === c ? ICONA_GIRO_VELOCE : '';
-      return `<li class="${davanti ? 'su' : 'giu'}${meglio ? ' meglio' : peggio ? ' peggio' : ''}"><span class="fr">${davanti ? '▲' : '▼'}</span><span class="n">${st.indexOf(c) + 1}</span><span class="num" style="background:${hex(L.base)};color:${hex(L.sec)}">${c.num}</span><span class="nm">${esc(c.nome)}${gv}</span><b>${davanti ? testoDistacco(race, c, player) : testoDistacco(race, player, c)}</b></li>`;
+      const gv = race.giroVeloce?.car === c ? ICONA_GIRO_VELOCE : '';
+      return `<li class="${davanti ? 'su' : 'giu'}${meglio ? ' meglio' : peggio ? ' peggio' : ''}"><span class="fr">${davanti ? '▲' : '▼'}</span><span class="n">${st.indexOf(c) + 1}</span>${chiGuida(c, gv)}<b>${davanti ? testoDistacco(race, c, player) : testoDistacco(race, player, c)}</b></li>`;
     }).join('');
   }
   setTrack(track) {
@@ -455,6 +465,12 @@ export class HUD {
     L.classList.remove('hidden');
     L.classList.toggle('go', n < 0);
     [...L.children].forEach((c, i) => c.classList.toggle('on', n > 0 && i < n));
+  }
+  /** barrette di gas e freno: quanto è premuto ogni pedale (anche quando lo preme il gas o il freno automatico) */
+  pedali(player) {
+    const e = this.el, g = Math.round(Math.max(0, Math.min(1, player.throttle || 0)) * 50) / 50, f = Math.round(Math.max(0, Math.min(1, player.brake || 0)) * 50) / 50;
+    if (g !== this._gas) { this._gas = g; e.gas.style.transform = `scaleY(${g})`; }
+    if (f !== this._freno) { this._freno = f; e.freno.style.transform = `scaleY(${f})`; }
   }
   update(dt, race, player, track) {
     const e = this.el;
@@ -539,6 +555,7 @@ export class HUD {
     const rv = Math.max(0, Math.min(1, (player.rpm - 1300) / (8300 - 1300)));
     e.rev.style.width = `${rv * 100}%`;
     e.rev.parentElement.classList.toggle('limit', player.rpm > 8100);
+    this.pedali(player);
     const cn = track.cornerAt(player.proj.s) || '';
     if (cn !== this._corner) { this._corner = cn; e.corner.textContent = cn; }
     // classifica (4 volte al secondo)
@@ -550,8 +567,8 @@ export class HUD {
         let gap = '';
         if (i === 0) gap = c.finished ? 'ARRIVO' : `G${Math.max(1, c.lap)}`;
         else gap = testoDistacco(race, leader, c, true);
-        const L = LIVREE[c.livery] || LIVREE[0], gv = race.giroVeloce?.car === c ? ICONA_GIRO_VELOCE : '';
-        return `<li class="${c === player ? 'me' : ''}"><span class="n">${i + 1}</span><span class="num" style="background:${hex(L.base)};color:${hex(L.sec)}">${c.num}</span><span class="nm">${esc(c.nome)}${gv}</span><span class="g">${gap}</span></li>`;
+        const gv = race.giroVeloce?.car === c ? ICONA_GIRO_VELOCE : '';
+        return `<li class="${c === player ? 'me' : ''}"><span class="n">${i + 1}</span>${chiGuida(c, gv)}<span class="g">${gap}</span></li>`;
       }).join('');
     }
     this._distT -= dt;
@@ -584,8 +601,8 @@ export function showResults(race) {
   const me = res.findIndex((r) => r.car === race.player);
   $('rtitle').textContent = race.player && race.player.ritirato ? 'Ritirato · auto distrutta' : me === 0 ? 'Vittoria!' : me >= 0 ? `Arrivato ${me + 1}°` : 'Bandiera a scacchi';
   const lead = res[0].tempo;
-  $('rtable').innerHTML = `<tr><th>Pos</th><th>N.</th><th>Pilota</th><th>Auto</th><th>Tempo</th><th>Giro migliore</th></tr>` +
-    res.map((r, i) => `<tr class="${r.car === race.player ? 'me' : ''}"><td class="p">${r.rit ? '—' : i + 1}</td><td>${r.car.num}</td><td>${r.car.nome}</td><td>${r.car.spec.nome}</td>
+  $('rtable').innerHTML = `<tr><th>Pos</th><th>Pilota</th><th>Auto</th><th>Tempo</th><th>Giro migliore</th></tr>` +
+    res.map((r, i) => `<tr class="${r.car === race.player ? 'me' : ''}"><td class="p">${r.rit ? '—' : i + 1}</td><td><div class="chi-guida">${chiGuida(r.car)}</div></td><td>${r.car.spec.nome}</td>
       <td>${r.rit ? `<span class="pen">RIT · ${r.giri} giri</span>` : i === 0 ? fmt(r.tempo) : '+' + (r.tempo - lead >= 60 ? fmt(r.tempo - lead) : (r.tempo - lead).toFixed(3))}${r.stimato ? '*' : ''}${r.pen ? ` <span class="pen" title="penalità incluse nel tempo">(+${r.pen} s)</span>` : ''}</td><td style="${r.best === best ? 'color:#c77dff;font-weight:800' : ''}">${fmt(r.best)}${race.giroVeloce?.car === r.car ? ICONA_GIRO_VELOCE : ''}</td></tr>`).join('');
   // 27-11: i tuoi giri con i settori; viola = migliore della gara fra tutte le auto in quel settore
   const p = race.player, nS = (race.confini?.length || 0) + 1;

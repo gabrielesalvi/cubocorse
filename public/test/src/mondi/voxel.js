@@ -30,7 +30,12 @@ export async function elencoVoxel() {
   const lista = PISTE_VOXEL.map((id) => {
     const t = (tracks[id] = new Track(defs[id])), outline = [];
     for (let i = 0; i < t.n; i += 6) outline.push([t.px[i], t.pz[i]]);
-    return { id, mondo: 'voxel', nome: t.nome, sottotitolo: t.def.sottotitolo, lunghezza: t.length, outline };
+    // asse con quota e larghezza dal traguardo, un punto ogni ~6 m (isola della pagina dei record)
+    const centro = [], i0 = Math.round(t.startS / t.step) % t.n;
+    for (let k = 0; k < t.n; k += 3) { const i = (i0 + k) % t.n; centro.push([t.px[i], t.py[i], t.pz[i], t.w[i]]); }
+    // curve come punti (x, z) della pista: la telemetria le ritrova sul giro del ghost (settori: in tre parti uguali)
+    const curvePunti = t.curve.map((c) => { const i = Math.round(c.s / t.step) % t.n; return [c.name, t.px[i], t.pz[i]]; });
+    return { id, mondo: 'voxel', nome: t.nome, sottotitolo: t.def.sottotitolo, lunghezza: t.length, outline, centro, curvePunti, settoriPunti: null };
   });
   return { lista, defs, tracks };
 }

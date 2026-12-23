@@ -4,6 +4,68 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta in 
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## Non ancora pubblicato
+
+### Il tuo profilo
+- Pagina del profilo, dal pulsante col casco in alto nel menu: medaglie, coppe, badge e statistiche. Prende il posto di «Il tuo pilota».
+- Medaglie nel time trial: bronzo, argento e oro su ogni pista. Valgono i record che hai già.
+- Coppe per chi arriva nei primi 3 a Difficile: almeno 15 km, 10 auto, partenza da ultimo, penalità e danni meccanici attivi. Si contano da questa versione.
+- 10 badge da vincere; alcuni vanno dal bronzo all'oro.
+- Nome, sigla di 3 lettere, bandiera e casco: si cambiano con «Modifica». La prima volta una finestra ti spiega tutto.
+- Il nome si sceglie una volta sola, al primo record. Fino a 20 lettere, spazi compresi.
+- Il casco è a cubetti, come le auto, e si colora come vuoi; i disegni si sbloccano giocando.
+- In gara e nei risultati ogni pilota ha casco, sigla e nome.
+
+### Avversari
+- Più veloci a Monza, Spa, Colline e Porto Azzurro, a tutte le difficoltà: frenano più tardi e hanno gli stessi aiuti di guida che hai tu.
+- Chi attacca spinge di più.
+- A Spa ora si sorpassano: attaccano dalla scia sui rettilinei (non a Facile).
+- Escono di pista molto meno quando attaccano.
+- A Porto Azzurro passano forte sui dossi, e sul bagnato non finiscono più sui muri.
+- Nelle esse veloci di Porto Azzurro e Spa restano in traiettoria invece di allargarsi.
+- La traiettoria disegnata passa più vicina ai cordoli interni a Monza e Spa; a Porto Azzurro è nuova, più dritta nelle esse.
+
+### Telefono
+- Nel menu i pannelli tornano come prima: Pista a tutto schermo, Sessione e Atmosfera a destra per tutta l'altezza. Si legge meglio.
+- In gara: tempi più grandi, posizione e giro sulla stessa riga.
+- Coi danni meccanici, sotto i pulsanti in alto c'è la sagoma dell'auto coi colori dei danni.
+- Pedali nuovi: si accendono quando li premi e si riempiono quanto sono premuti, anche col gas o il freno automatico.
+- Frecce dello sterzo e pulsanti disegnati: su iPhone non escono più come emoji. La visuale ha l'icona della telecamera.
+- In pausa sparisce la voce Grafica quando non c'è niente da cambiare.
+
+## 1.5.0 — 21 dicembre 2026
+
+### Aggiornamenti
+- Quando esce una versione nuova, nel menu compare «È uscita la…» col tasto **Aggiorna**: niente più app da chiudere e riaprire. In gara non compare mai.
+- Novità: la versione appena uscita sta in cima anche se non l'hai ancora, e c'è il tasto «Cerca aggiornamenti».
+
+## 1.4.0 — 21 dicembre 2026
+
+### Menu
+- I pannelli Pista, Sessione e Atmosfera si aprono sopra l'auto, attaccati alle voci e tutti della stessa misura; le voci restano in vista e quella aperta si accende.
+- Un clic su un'altra voce cambia pannello, sulla stessa lo chiude; col controller LB e RB passano da un pannello all'altro.
+- Via le versioni A dei circuiti cittadini.
+- Pausa del time trial: solo «Termina la sessione».
+
+### In gara
+- Accanto alla marcia due barrette, freno e gas: si riempiono quanto premi il pedale.
+
+### Time trial
+- Il ghost ora si ricorda anche quanto davi gas e quanto frenavi, punto per punto.
+
+### Telefono
+- Modalità foto: il pannello sta nello schermo, i cursori scorrono e «Salva foto» e «Torna in gara» restano sempre in vista.
+
+### Record
+- **Telemetria**: dal tuo personale (in alto a destra), la mappa del giro con dove dai gas e dove freni, e i grafici di velocità, pedali e sterzo. Cursore col mouse, col dito o sulla mappa, zoom sui settori, play per rivedere il giro.
+- Il plastico della pista vera su un'isola volante: tracciato, cordoli, vie di fuga, edifici, boschi e tribune dove sono.
+- L'auto del giro più veloce lo rifà sul plastico: si naviga come nell'editor di Circuit Studio, fino alla pista vera; play/pausa, velocità, mirino per seguirla.
+- Il re della pista in grande, col suo tempo e la sfida al suo ghost; in classifica oro, argento, bronzo e il pillolino del colore dell'auto.
+- Classifica a pagine da dieci col re sempre in cima; Gara e Time trial sono due schede della classifica.
+- Sul plastico di Porto Azzurro, Colline, Monza e Spa c'è tutto lo scenario del gioco: palazzi, yacht, vigne, casali, tribune, alberi.
+- Ogni variante è un circuito a sé nell'elenco: tipo di circuito, lunghezza, curve, P1 e il suo tempo.
+- Giro più veloce in viola, come in gara; distacchi dal primo in classifica e nei tuoi giri.
+
 ## 1.3.1 — 16 dicembre 2026
 
 ### In gara

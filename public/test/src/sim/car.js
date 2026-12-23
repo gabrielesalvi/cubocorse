@@ -138,6 +138,9 @@ export function maxSteer(v) {
   return 0.6 / (1 + v / 28);
 }
 
+/** angolo di deriva (rad) a cui la gomma dà la tenuta massima */
+export const PICCO_GOMMA = 0.11;
+
 function tire(alpha, peak, floor = 0.8) {
   const x = Math.abs(alpha) / peak;
   const y = x < 1 ? 2 * x - x * x : Math.max(floor, 1 - 0.22 * (x - 1));
@@ -380,7 +383,7 @@ export class Car {
     }
 
     // ---- gomme
-    const peak = 0.11;
+    const peak = PICCO_GOMMA;
     const signV = this.vLong >= 0 ? 1 : -1;
     const aF = Math.atan2(this.vLat + this.r * sp.a, vls) - delta * signV;
     const aR = Math.atan2(this.vLat - this.r * sp.b, vls);

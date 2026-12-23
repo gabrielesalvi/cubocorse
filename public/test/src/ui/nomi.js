@@ -16,27 +16,45 @@ export function normalizza(t) {
     .replace(/(.)\1+/g, '$1');
 }
 
-/** chiave per «nome già usato» (i nomi sono comunque sempre minuscoli dal 27-11; anche il server li salverà minuscoli): ignora solo maiuscole e accenti (Rossi = ROSSI = Rossì, ma Rosi ≠ Rossi). La userà anche il server */
+/** chiave per «nome già usato»: ignora maiuscole, accenti e spazi (Rossi = ROSSI = Rossì, ma Rosi ≠ Rossi). La userà anche il server */
 export const chiaveNome = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 
 /** prepara la lista (già normalizzata) dal JSON */
 export function preparaLista(j) {
   const n = (a) => [...new Set((a || []).map(normalizza).filter(Boolean))];
   // «ovunque» e «inizio» solo con parole di almeno 3 lettere normalizzate: una parola di 1-2 lettere bloccherebbe mezzo vocabolario
-  return { ovunque: n(j.ovunque).filter((w) => w.length >= 3), inizio: n(j.inizio).filter((w) => w.length >= 3), intero: n(j.intero), eccezioni: new Set(n(j.eccezioni)) };
+  return { ovunque: n(j.ovunque).filter((w) => w.length >= 3), inizio: n(j.inizio).filter((w) => w.length >= 3), intero: n(j.intero), eccezioni: new Set(n(j.eccezioni)), sigle: new Set((j.sigle || []).map((s) => String(s).toUpperCase())) };
 }
 
-/** il nome tocca la lista? Ritorna la regola e la parola (per i test), oppure null */
-export function controllaNome(nome, L) {
-  const x = normalizza(nome);
-  if (!x || !L || L.eccezioni.has(x)) return null;
+/** una parola tocca la lista? */
+function controllaParola(x, L) {
+  if (!x || L.eccezioni.has(x)) return null;
   for (const w of L.intero) if (x === w) return { regola: 'intero', parola: w };
   for (const w of L.inizio) if (x.startsWith(w)) return { regola: 'inizio', parola: w };
   for (const w of L.ovunque) if (x.includes(w)) return { regola: 'ovunque', parola: w };
-  // nome tagliato a 8 lettere (il massimo): MUSSOLINI diventa MUSSOLIN, RICCHIONE diventa RICCHION. Se il nome lungo 8 è
-  // l'inizio di una parola «ovunque» più lunga, conta come quella parola
-  const pieno = String(nome).replace(/[^\p{L}]/gu, '').length >= 8;
-  if (pieno && x.length >= 5) for (const w of L.ovunque) if (w.length > x.length && w.startsWith(x)) return { regola: 'tagliato', parola: w };
+  return null;
+}
+/** parole vietate spezzate con gli spazi («caz zo»): si cercano nel nome tutto attaccato, ma contano solo se contengono
+ *  almeno una delle parole scritte. Senza questa regola «Luca Zorro» sarebbe vietato (lucazoro contiene cazo) */
+function controllaSpezzate(parole, L) {
+  let x = ''; const di = [];
+  parole.forEach((p, k) => { for (const ch of p) if (x.at(-1) !== ch) { x += ch; di.push(k); } });
+  if (L.eccezioni.has(x)) return null;
+  const contiene = (a, b) => parole.some((_, k) => { const i = di.indexOf(k), j = di.lastIndexOf(k); return i >= 0 && i >= a && j < b; });
+  for (const w of L.intero) if (x === w) return { regola: 'intero', parola: w };
+  for (const w of L.inizio) if (x.startsWith(w) && contiene(0, w.length)) return { regola: 'inizio', parola: w };
+  for (const w of L.ovunque) for (let i = x.indexOf(w); i >= 0; i = x.indexOf(w, i + 1)) if (contiene(i, i + w.length)) return { regola: 'ovunque', parola: w };
+  return null;
+}
+/** il nome tocca la lista? Ritorna la regola e la parola (per i test), oppure null */
+export function controllaNome(nome, L) {
+  const parole = String(nome || '').split(/[\s']+/).map(normalizza).filter(Boolean);
+  if (!parole.length || !L) return null;
+  for (const p of parole) { const r = controllaParola(p, L); if (r) return r; }
+  if (parole.length > 1) return controllaSpezzate(parole, L);
+  // parola tagliata a 8 lettere (MUSSOLIN, RICCHION): era il massimo dei primi nomi, e resta un modo di aggirare la lista
+  const x = parole[0], pieno = String(nome).replace(/[^\p{L}]/gu, '').length >= 8;
+  if (pieno && x.length >= 5 && !L.eccezioni.has(x)) for (const w of L.ovunque) if (w.length > x.length && w.startsWith(x)) return { regola: 'tagliato', parola: w };
   return null;
 }
 
@@ -51,6 +69,9 @@ export function caricaLista() {
 
 /** controllo immediato con la lista già caricata (uscita dai risultati senza OK: non si può aspettare) */
 export const vietatoSubito = (nome) => !!controllaNome(nome, LISTA);
+
+/** sigla di 3 lettere che non si può usare (elenco a parte: le regole dei nomi non vanno sotto le 3 lettere) */
+export const siglaVietata = (s, L = LISTA) => !!L && L.sigle.has(s);
 
 /**
  * Controllo di un nome prima di salvarlo: { vietato, usato }.

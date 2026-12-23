@@ -6,10 +6,11 @@
 // propagano finché non tornano uguali a prima. Stesso risultato del ricalcolo completo, decine di volte più in fretta.
 import { modelloVelocita, tettoStrappo, PASSO_STRAPPO } from './velocita.js';
 
-// gobba e passo in metri; ampiezze delle gobbe in metri, dalla più grande; giri = passate per ampiezza (si ferma prima
+// gobbe = [semilarghezza, distanza fra una prova e l'altra] in metri, una ricerca dopo l'altra, dalla più larga (il profilo
+// può averne di sue, P.gobbe); ampiezze delle gobbe in metri, dalla più grande; giri = passate per ampiezza (si ferma prima
 // se nessuna gobba migliora). Dopo: media su ±media m e liscia passate dell'elastico a passo 1 (racingline.js), perché
 // le gobbe lasciano ondine corte e dove la linea si appoggia ai limiti ne copia le irregolarità (in città i muri)
-export const TEMPO_MINIMO = { gobba: 12, passo: 8, ampiezze: [0.8, 0.4, 0.2], giri: 2, media: 4, liscia: 20 };
+export const TEMPO_MINIMO = { gobbe: [[12, 8]], ampiezze: [0.8, 0.4, 0.2], giri: 2, media: 4, liscia: 20 };
 
 const NOMI = ['off', 'X', 'Z', 'kap', 'ksa', 'ks', 'ksig', 'ds', 'vc', 'vb', 'vf'];
 
@@ -60,7 +61,7 @@ class StatoLinea {
     }
   }
   _vb(A, i) { const j = this.w(i + 1); return Math.min(A.vc[i], this.M.frena(A.vb[j], A.ks[j], A.ds[i], this.M.mu, this.P.decel)); }
-  _vf(A, j) { const i = this.w(j - 1); return Math.min(A.vb[j], this.M.accelera(A.vf[i], i, A.ds[i])); }
+  _vf(A, j) { const i = this.w(j - 1); return Math.min(A.vb[j], this.M.accelera(A.vf[i], i, A.ds[i], A.ks[i])); }
   _tocca(i) { if (!this.segno[i]) { this.segno[i] = 1; this.toccati.push(i); } }
 
   /** prova: aggiunge d[j] (j da −L a L) alla linea attorno a c; restituisce la differenza del tempo del giro */
@@ -101,10 +102,16 @@ class StatoLinea {
 
 /** sposta off (sul posto) verso il tempo minimo; generatore: cede ogni tanto per il caricamento a pezzi */
 export function* ottimizzaTempo(track, spec, off, limL, limR, P, muScale = 1) {
-  const n = track.n, st = track.step, L = Math.round(TEMPO_MINIMO.gobba / st), passo = Math.max(1, Math.round(TEMPO_MINIMO.passo / st));
+  const S = new StatoLinea(track, spec, off, limL, limR, P, muScale);
+  for (const [gobba, passo] of P.gobbe || TEMPO_MINIMO.gobbe) yield* cercaGobbe(S, gobba, passo);
+  off.set(S.a.off);
+}
+
+/** una ricerca con gobbe di semilarghezza larghezza, una prova ogni distanza metri */
+function* cercaGobbe(S, larghezza, distanza) {
+  const n = S.n, st = S.track.step, L = Math.round(larghezza / st), passo = Math.max(1, Math.round(distanza / st));
   const gobba = [];
   for (let j = -L; j <= L; j++) gobba.push(0.5 * (1 + Math.cos((Math.PI * j) / L)));
-  const S = new StatoLinea(track, spec, off, limL, limR, P, muScale);
   let k = 0;
   for (const amp of TEMPO_MINIMO.ampiezze) {
     for (let giro = 0; giro < TEMPO_MINIMO.giri; giro++) {
@@ -120,6 +127,5 @@ export function* ottimizzaTempo(track, spec, off, limL, limR, P, muScale = 1) {
       if (!migliorati) break;
     }
   }
-  off.set(S.a.off);
 }
 export { StatoLinea as StatoLineaPerTest };

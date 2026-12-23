@@ -18,6 +18,8 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 /** geometria (con gruppi per materiale) da un risultato di props */
 const RES_DI = new WeakMap();   // geometria → risultato di props, per farne la versione da lontano (Batcher)
+/** la griglia voxel (con scala e origine) da cui viene una geometria dei lotti, o null: la usa il plastico dei record */
+export const voxelDi = (geo) => RES_DI.get(geo) || null;
 function geoOf(res) {
   if (!res.geo) { res.geo = meshGrid(res.grid, { scale: res.scale, origin: res.origin }); RES_DI.set(res.geo, res); }
   return res.geo;
@@ -33,6 +35,9 @@ function geoLontano(geo) {
 
 /** spazio libero della pista in costruzione (Clearance di trackmesh), usato da Batcher e instanced() */
 let CLEAR = null;
+// registro di quello che si posa nei lotti (geometria e posa): lo chiede solo tools/plastico-scenario.py, per rifare lo
+// scenario sul plastico dei record (gfx/plastico/scenario.js). In gioco è null e non costa niente
+let REGISTRO = null;
 const _gm = new THREE.Matrix4();
 
 /** Lato dei riquadri in cui si divide lo scenario: la scheda video scarta i riquadri fuori inquadratura. */
@@ -96,6 +101,7 @@ class Batcher {
   /** aggiunge l'oggetto se non ingombra la pista; ritorna false se scartato */
   add(geo, matrix, guard = true) {
     if (guard && CLEAR && CLEAR.blocksGeo(geo, matrix)) { CLEAR.rejected++; return false; }
+    if (REGISTRO) REGISTRO.push({ geo, matrix: matrix.clone() });
     this.nm.getNormalMatrix(matrix);
     const t = this._tile(tileKey(matrix.elements[12], matrix.elements[14], this.lato));
     this._copia(geo, matrix, t.vicino);
@@ -281,6 +287,7 @@ function fallbackProps() {
 export async function buildScenery(track, world, q, progress = () => {}) {
   distCulled.length = 0;
   CLEAR = world.clear || null;
+  REGISTRO = globalThis.registroScenario || null;
   if (CLEAR) CLEAR.rejected = 0;
   let P = {};
   try { P = { ...(await import('./props.js')) }; } catch (e) { console.warn('props.js non disponibile, uso modelli di riserva', e); }

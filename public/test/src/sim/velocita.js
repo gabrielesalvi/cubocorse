@@ -5,11 +5,15 @@ import { FRENATA } from './car.js';
 
 const G = 9.81;
 
+/** tenuta laterale in più con gli aiuti arcade (sbandata smorzata, ESC «misto»), misurata su un piano con lo sterzo libero
+ *  sulle tre auto a cubetti: 4% a 70 km/h, 9% a 140, 14% a 220; v in m/s */
+export const tenutaAiuti = (v) => Math.max(0, Math.min(0.15, 0.0025 * v - 0.0085));
+
 /**
  * Modello per una pista, un'auto e un profilo dell'IA. muScale < 1 sul bagnato. Le funzioni lavorano su un punto:
  *  vCurva(i, k, mu)       velocità massima in curva nel punto i con curvatura |k| (m⁻¹) e aderenza mu
  *  frena(vj, kj, ds, mu, decel)  velocità più alta da cui si arriva a vj nel punto dopo, frenando per ds metri
- *  accelera(vi, i, ds)    velocità più alta raggiungibile nel punto dopo partendo da vi in i
+ *  accelera(vi, i, ds, k) velocità più alta raggiungibile nel punto dopo partendo da vi in i, con curvatura k (P.accCurva)
  */
 export function modelloVelocita(track, spec, muScale, P) {
   const n = track.n, m = spec.mass, df = spec.df;
@@ -25,7 +29,13 @@ export function modelloVelocita(track, spec, muScale, P) {
   }
   const bankIA = track.def?.bankIA ?? 0.8;   // Spa: bankIA 0 (pendenza laterale vera, solo disegno)
 
+  /** con P.quotaAiuti la tenuta degli aiuti arcade entra nel calcolo: dipende dalla velocità che si cerca, quindi si ripete */
   function vCurva(i, k, muX = mu) {
+    let v = vCurvaBase(i, k, muX);
+    if (P.quotaAiuti) for (let g = 0; g < 4; g++) v = vCurvaBase(i, k, muX * (1 + P.quotaAiuti * tenutaAiuti(v)));
+    return v;
+  }
+  function vCurvaBase(i, k, muX) {
     const kvm = kvMin[i];
     // pacchetto 13-11: nei tornanti sotto ~30 m di raggio l'auto arriva a fine sterzo e sottosterza prima del μ pieno
     // (Gombet della A: 4,4 m di strada, raggio 11 m): aderenza utile ridotta fino a P.stretto sotto i 17 m
@@ -47,9 +57,14 @@ export function modelloVelocita(track, spec, muScale, P) {
     const dec = aMax * q + (spec.cd * vj * vj) / m;
     return Math.sqrt(vj * vj + 2 * dec * ds);
   }
-  function accelera(vi0, i, ds) {
+  function accelera(vi0, i, ds, k = 0) {
     const vi = Math.max(vi0, 5);
-    const acc = Math.min(mu * G * P.accG, (spec.power * P.accP) / (m * vi)) - (spec.cd * vi * vi) / m - track.slope[i] * G;
+    let gomma = mu * G * P.accG;
+    if (P.accCurva) {                                    // cerchio d'attrito: in curva resta meno gomma per spingere
+      const aMax = mu * (1 + (P.quotaAiuti || 0) * tenutaAiuti(vi)) * (G + (df * vi * vi) / m), u = Math.min(1, (vi * vi * Math.abs(k)) / aMax);
+      gomma = Math.min(gomma, P.accCurva * aMax * Math.sqrt(1 - u * u));
+    }
+    const acc = Math.min(gomma, (spec.power * P.accP) / (m * vi)) - (spec.cd * vi * vi) / m - track.slope[i] * G;
     return Math.sqrt(Math.max(0, vi * vi + 2 * Math.max(0.3, acc) * ds));
   }
   return { n, mu, vCurva, frena, accelera };

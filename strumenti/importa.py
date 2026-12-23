@@ -33,10 +33,11 @@ DOMINIO = 'cubocorse.gabrielesalvi.com'
 # 22-11 (fase 2d): anche manifest.webmanifest, sw.js e icone/ (app sulla schermata Home, gioco tenuto sul telefono)
 # 15-12 (Cubo Corse 1.3.0): anche data/spa.json (Spa; il mondo voxel lo carica insieme a monza.json: senza, non parte nessuna pista voxel)
 # 22-11 (fase 1): anche data/nomi-vietati.json (filtro dei nomi dei record)
+# anche data/caschi-ia.webp (caschi dei piloti dell'IA; li usa style.css: senza, in gara e nei risultati non si vedono)
 # 21-11 (Cubo Corse 1.0): anche CHANGELOG.md (pannello «Novità») e data/versioni-piste.json (record per versione della pista)
 # 01-12: anche privacy.html (informativa, link da Impostazioni › Info)
 # 09-12: anche cs/sorgenti/ (le grafiche dei manifesti delle piste di Circuit Studio, importate da tools/importa-cs.py)
-PRENDI = ('index.html', 'style.css', 'src/', 'vendor/', 'data/monza.json', 'data/spa.json', 'data/versioni-piste.json', 'data/nomi-vietati.json', 'CHANGELOG.md', 'cs/viewer/', 'cs/pacchetti/', 'cs/sorgenti/',
+PRENDI = ('index.html', 'style.css', 'src/', 'vendor/', 'data/monza.json', 'data/spa.json', 'data/versioni-piste.json', 'data/nomi-vietati.json', 'data/caschi-ia.webp', 'CHANGELOG.md', 'cs/viewer/', 'cs/pacchetti/', 'cs/sorgenti/',
           'manifest.webmanifest', 'sw.js', 'icone/', 'privacy.html')
 GOOGLE = '''  <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

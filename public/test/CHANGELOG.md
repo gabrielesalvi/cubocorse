@@ -11,6 +11,7 @@ e quella di prima resta consultabile dalla tendina dei record.
 - Pista con la mappetta e i due record, gara e time trial; per cambiarla c'è lo stesso selettore della pagina dei record.
 - Giri, avversari e regole stanno sopra il VIA, che ti dice se la gara vale per la coppa. Il «?» spiega le condizioni e le imposta tutte.
 - Corri, Record, profilo, audio e impostazioni sono in una barra uguale dappertutto. Ora e meteo si cambiano in basso a sinistra.
+- Se passi a un'altra scheda o finestra il gioco resta muto finché non torni.
 - Pausa e risultati a tutto schermo, nello stesso stile. Le Novità sono nelle impostazioni, alla voce Info.
 
 ### Il tuo profilo

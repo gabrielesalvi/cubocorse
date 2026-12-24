@@ -228,6 +228,7 @@ export class AudioEngine {
     this._muted = false;
     this._vol = 1;
     this._paused = false;
+    this._altrove = false;      // chi gioca sta guardando un'altra scheda o finestra
     this._L = { x: 0, y: 0, z: 0, yaw: 0 };
     this._scrapeOn = false;
     this._azzera();
@@ -250,6 +251,7 @@ export class AudioEngine {
 
   get ready() { return this._ready; }
   get paused() { return this._paused; }
+  get altrove() { return this._altrove; }
 
   // -------------------------------------------------------------------------
   // Avvio
@@ -272,7 +274,8 @@ export class AudioEngine {
         this._azzera();
         return;
       }
-      try { if (ctx.state !== 'running') await ctx.resume(); } catch { /* riprova al prossimo gesto */ }
+      // chi se n'è andato durante l'avvio non deve sentire niente finché non torna
+      try { if (this._altrove) await ctx.suspend(); else if (ctx.state !== 'running') await ctx.resume(); } catch { /* riprova al prossimo gesto */ }
       this._ready = true;
       this._applicaAscoltatore();
     })();
@@ -1254,16 +1257,23 @@ export class AudioEngine {
     this._paused = !!b;
     if (this._ctx && this._busLoop) this._applicaPausa();
   }
-  /** pagina nascosta: contesto fermo (con la pausa normale le sorgenti restano accese a volume zero) */
+  /** scheda nascosta o finestra senza fuoco: contesto fermo (con la pausa normale il pubblico e il vento si sentono ancora).
+   *  Niente controllo su `state`: resta quello vecchio finché un cambio è in corso, e uscendo e rientrando in fretta mentirebbe */
   sospendi() {
+    this._altrove = true;
     const c = this._ctx;
-    if (c && c.state === 'running') c.suspend().catch(() => {});
+    if (c && c.state !== 'closed') c.suspend().catch(() => {});
   }
-  /** contesto di nuovo in moto, se la pagina si vede. Su iPhone dopo una chiamata o un'altra app il contesto resta
+  /** chi gioca è di nuovo qui */
+  torna() {
+    this._altrove = false;
+    this.riprendi();
+  }
+  /** contesto di nuovo in moto, se chi gioca è sulla pagina. Su iPhone dopo una chiamata o un'altra app il contesto resta
    *  «interrupted» finché qualcuno non chiama resume(), meglio dentro un tocco */
   riprendi() {
     const c = this._ctx;
-    if (c && c.state !== 'running' && c.state !== 'closed' && globalThis.document?.visibilityState !== 'hidden') c.resume().catch(() => {});
+    if (c && !this._altrove && c.state !== 'closed' && globalThis.document?.visibilityState !== 'hidden') c.resume().catch(() => {});
   }
   _applicaPausa() {
     const pa = this._paused;

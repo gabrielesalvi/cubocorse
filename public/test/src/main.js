@@ -758,13 +758,17 @@ class App {
   }
 
   /** cambiando app o scheda, o finestra con alt-tab, la gara va in pausa: prima continuava senza comandi (e sul telefono
-   *  si rientrava in piena corsa). Con la pagina nascosta l'audio si ferma del tutto; tornando riparte, la gara no */
+   *  si rientrava in piena corsa). L'audio si ferma del tutto, anche nel menu; tornando riparte, la gara no */
   pausaAutomatica() {
     const via = () => { if (this.mode === 'race' && !this.paused && !this.photo && !this.misura) this.setPause(true); };
-    addEventListener('blur', via);
+    const lontano = () => { via(); this.audio.sospendi(); }, torna = () => { if (this.audio.altrove) this.audio.torna(); };
+    addEventListener('blur', lontano);
+    addEventListener('focus', torna);
+    // un tocco o un tasto dicono che si è qui anche dove il browser non manda «focus»
+    for (const e of ['pointerdown', 'keydown']) addEventListener(e, torna, true);
     avvisoRuota(via);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') { via(); this.audio.sospendi(); } else this.audio.riprendi();
+      if (document.visibilityState === 'hidden') lontano(); else if (document.hasFocus()) torna();   // visibile ma dietro un'altra finestra: ancora zitto
     });
   }
 

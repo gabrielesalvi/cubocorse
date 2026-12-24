@@ -401,7 +401,7 @@ const CHIAVE_AVVISO_HOME = 'cubo-corse-avviso-home';
  * con «apri in Safari»)
  */
 export function preparaApp(versione) {
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(`sw.js?v=${encodeURIComponent(versione + '-d25232f')}`).catch((e) => console.warn('service worker', e));
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(`sw.js?v=${encodeURIComponent(versione + '-57b6d5f')}`).catch((e) => console.warn('service worker', e));
   document.body.classList.toggle('come-app', COME_APP);
   const header = document.querySelector('#barra .icone');
   if (!header || COME_APP) return;

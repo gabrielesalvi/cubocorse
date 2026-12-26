@@ -1,9 +1,9 @@
 // Lavori lunghi a pezzi (27-11-2026, Gabriele: «la rotazione della macchina nella home è laggante mentre la pista viene
 // caricata»). La pista si costruisce sullo stesso filo che disegna il menu: ogni calcolo di più fotogrammi fermava la
-// vetrina. Chi fa un lavoro lungo chiama `await cediSeServe()` spesso: se dall'ultima pausa è passato più del budget
+// menu. Chi fa un lavoro lungo chiama `await cediSeServe()` spesso: se dall'ultima pausa è passato più del budget
 // aspetta che il browser disegni un fotogramma (requestAnimationFrame, poi un compito nuovo dopo il disegno), altrimenti
 // non costa niente. Con la scheda nascosta requestAnimationFrame non arriva: dopo 50 ms si va avanti lo stesso.
-// 24 ms di lavoro per pezzo (la vetrina gira a 25-30 fps durante il caricamento); se il fotogramma costa di più (telefono
+// 24 ms di lavoro per pezzo (il menu resta a 25-30 fps durante il caricamento); se il fotogramma costa di più (telefono
 // lento, browser senza scheda video) il pezzo si allunga quanto l'attesa: mai più di metà del tempo passato ad aspettare
 let budget = 24, ultimo = performance.now();
 

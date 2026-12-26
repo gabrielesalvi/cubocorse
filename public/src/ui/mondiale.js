@@ -77,12 +77,13 @@ export async function assicuraGiocatore(nome) {
   let g = io();
   if (!g.id) {
     const r = accesso(await chiama('POST', '/giocatore', { nome }));
-    g = { ...g, server: server(), id: r.id, segreto: r.segreto, codice: r.codice, nome: r.nome, inviati: g.inviati || {} };
+    g = { ...g, server: server(), id: r.id, segreto: r.segreto, codice: r.codice, nome: r.nome, chiesto: nome, inviati: g.inviati || {} };
     scrivi(g);
     await avvisaGiocatore();
-  } else if (nome && nome !== g.nome) {
+  } else if (nome && nome !== g.nome && nome !== g.chiesto) {
+    // un server più vecchio del gioco può accorciare il nome: ci si ricorda quello chiesto per non ripeterlo a ogni giro
     const r = await chiama('POST', '/nome', { nome });
-    g.nome = pulisciNome(r.nome); scrivi(g);
+    g = { ...io(), nome: pulisciNome(r.nome), chiesto: nome }; scrivi(g);
   }
   return g;
 }

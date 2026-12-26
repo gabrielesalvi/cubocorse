@@ -210,7 +210,7 @@ async function corri(app, d, el) {
     window.__errore = null;
     let fase = 'preparo il mondo';
     const orologio = setInterval(() => {
-      const sec = Math.round((performance.now() - t0) / 1000), st = $id('mstato')?.textContent || '';
+      const sec = Math.round((performance.now() - t0) / 1000), st = app.caricoTesto || '';
       el.innerHTML = cartellino(`Misura ${d.risultati.length + 1}/${PISTE.length} · ${nome}<br>carico la pista… ${sec} s · ${fase}${st ? ` · ${st}` : ''}${window.__errore ? `<br><span style="color:#ff8a80">errore: ${String(window.__errore).split('\n')[0].slice(0, 160)}</span>` : ''}`);
     }, 1000);
     let carico;

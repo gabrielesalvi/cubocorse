@@ -1,8 +1,51 @@
 # Novità di Cubo Corse
 
-Le novità di ogni versione, per chi gioca. La versione del gioco è scritta in alto a destra nel menu.
+Le novità di ogni versione, per chi gioca. La versione del gioco è scritta nelle impostazioni, alla voce Info.
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
+
+## 1.6.0 — 26 dicembre 2026
+
+### Menu nuovo
+- La tua auto ti aspetta in griglia sulla pista scelta: girala col dito o col mouse, cambiala con le frecce accanto al nome.
+- Pista con la mappetta e i due record, gara e time trial; per cambiarla c'è lo stesso selettore della pagina dei record.
+- Giri, avversari e regole stanno sopra il VIA, che ti dice se la gara vale per la coppa. Il «?» spiega le condizioni e le imposta tutte.
+- Corri, Record, profilo, audio e impostazioni sono in una barra uguale dappertutto. Ora e meteo si cambiano in basso a sinistra.
+- Se passi a un'altra scheda o finestra il gioco resta muto finché non torni.
+- Pausa e risultati a tutto schermo, nello stesso stile. Le Novità sono nelle impostazioni, alla voce Info.
+
+### Il tuo profilo
+- Pagina del profilo, dal pulsante col casco in alto nel menu: medaglie, coppe, badge e statistiche. Prende il posto di «Il tuo pilota».
+- Medaglie nel time trial: bronzo, argento e oro su ogni pista. Valgono i record che hai già.
+- Coppe per chi arriva nei primi 3 a Difficile: almeno 15 km, 10 auto, partenza da ultimo, penalità e danni meccanici attivi. Si contano da questa versione.
+- 10 badge da vincere; alcuni vanno dal bronzo all'oro.
+- Nome, sigla di 3 lettere, bandiera e casco: si cambiano con «Modifica». La prima volta una finestra ti spiega tutto.
+- Il nome si sceglie una volta sola, al primo record. Fino a 20 lettere, spazi compresi.
+- Il casco è a cubetti, come le auto, e si colora come vuoi; i disegni si sbloccano giocando.
+- In gara e nei risultati ogni pilota ha casco, sigla e nome.
+- A fine gara vedi subito le medaglie, le coppe, i badge e i disegni del casco che hai appena vinto.
+
+### Avversari
+- Ogni avversario ha sempre gli stessi colori, uguali su auto e casco: lo riconosci da una gara all'altra.
+- Più veloci a Monza, Spa, Colline e Porto Azzurro, a tutte le difficoltà: frenano più tardi e hanno gli stessi aiuti di guida che hai tu.
+- Chi attacca spinge di più.
+- A Spa ora si sorpassano: attaccano dalla scia sui rettilinei (non a Facile).
+- Escono di pista molto meno quando attaccano.
+- A Porto Azzurro passano forte sui dossi, e sul bagnato non finiscono più sui muri.
+- Nelle esse veloci di Porto Azzurro e Spa restano in traiettoria invece di allargarsi.
+- La traiettoria disegnata passa più vicina ai cordoli interni a Monza e Spa; a Porto Azzurro è nuova, più dritta nelle esse.
+
+### Record
+- In ogni scheda e sotto al primo ci sono i record di gara e time trial, col casco e la sigla di chi li ha fatti.
+- La mappa 3D si muove dalla parte sinistra dello schermo; a destra, dove c'è il record, si scorre la pagina.
+
+### Telefono
+- Se lo tieni in verticale compare «Gira lo schermo». Se lo giri in verticale mentre corri, la gara va in pausa.
+- In gara: tempi più grandi, posizione e giro sulla stessa riga.
+- Coi danni meccanici, sotto i pulsanti in alto c'è la sagoma dell'auto coi colori dei danni.
+- Pedali nuovi: si accendono quando li premi e si riempiono quanto sono premuti, anche col gas o il freno automatico.
+- Frecce dello sterzo e pulsanti disegnati: su iPhone non escono più come emoji. La visuale ha l'icona della telecamera.
+- In pausa sparisce la voce Grafica quando non c'è niente da cambiare.
 
 ## 1.5.0 — 21 dicembre 2026
 

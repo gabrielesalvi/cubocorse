@@ -24,13 +24,27 @@ export const GRIGLIA_SPARSA = 2;
 /** bravura: quanto perde ogni pilota rispetto a quello prima nella lista (Ballarin 1) */
 export const BRAVURA_PASSO = 0.009;
 
+/** pilota dell'IA (casco: come in ui/profilo/cascodati.js): i colori [base, secondo, terzo] sono gli stessi per l'auto e per il casco (d: disegno, v: visiera, f: finitura) */
+function pilota(nome, num, sigla, [base, sec, ter], d, v, f = 0) {
+  const h = (x) => `#${x.toString(16).padStart(6, '0')}`;
+  return { nome, num, sigla, livrea: { nome, base, sec, ter }, casco: { d, a: h(base), b: h(sec), c: h(ter), v, f } };
+}
+// ognuno ha i suoi colori in tutte le gare, con una tinta di base che non ha nessun altro; gli abbinamenti non sono quelli del
+// giocatore (LIVREE), così non ci sono due auto identiche. Cambiandoli si rifà data/caschi-ia.webp (tools/caschi-ia.py)
 export const PILOTI = [
-  { nome: 'Nico Ballarin', num: 7 }, { nome: 'Sara Lucchesi', num: 11 }, { nome: 'Dario Velluti', num: 23 },
-  { nome: 'Mia Castagna', num: 4 }, { nome: 'Ugo Pradella', num: 31 }, { nome: 'Elsa Viganò', num: 16 },
-  { nome: 'Kai Morandi', num: 88 }, { nome: 'Greta Fumagalli', num: 52 }, { nome: 'Rocco Zanetti', num: 9 },
-  { nome: 'Ivo Sartori', num: 66 },
+  pilota('Nico Ballarin', 7, 'BAL', [0xc8102e, 0x15171b, 0xf4f4f1], 'tinta', 1),
+  pilota('Sara Lucchesi', 11, 'LUC', [0x0b2a6f, 0xf4f4f1, 0xc8102e], 'banda', 2),
+  pilota('Dario Velluti', 23, 'VEL', [0x0f4d38, 0xf5c400, 0xf4f4f1], 'calotta', 0),
+  pilota('Mia Castagna', 4, 'CAS', [0xf5c400, 0x1550c4, 0xf4f4f1], 'doppia', 1),
+  pilota('Ugo Pradella', 31, 'PRA', [0xf4f4f1, 0x15171b, 0xc8102e], 'banda', 3),
+  pilota('Elsa Viganò', 16, 'VIG', [0xff6a13, 0xf4f4f1, 0x15171b], 'spicchi', 0),
+  pilota('Kai Morandi', 88, 'MOR', [0x38b4e8, 0x0b2358, 0xf4f4f1], 'calotta', 1),
+  pilota('Greta Fumagalli', 52, 'FUM', [0x8fd014, 0x15171b, 0xf4f4f1], 'tinta', 4),
+  pilota('Rocco Zanetti', 9, 'ZAN', [0x6b2fa3, 0xf4f4f1, 0xff6fae], 'spicchi', 5),
+  pilota('Ivo Sartori', 66, 'SAR', [0x8d959e, 0xff6a13, 0x15171b], 'doppia', 0, 2),
 ];
 
+// livree fra cui sceglie il giocatore
 export const LIVREE = [
   { nome: 'Rosso corsa', base: 0xc8102e, sec: 0xf4f1ea, ter: 0x111111 },
   { nome: 'Blu notte', base: 0x0b2a6f, sec: 0xf2b705, ter: 0xffffff },
@@ -82,7 +96,7 @@ const PASSO_DISTACCHI = 2;
 export class Race {
   /**
    * opt: {track, laps, difficulty, grid: 'ultimo'|'caso'|'pole', playerCar (indice CARS) | null (solo IA),
-   *       playerLivery, wet, seed, autoIA?: [indici di CARS], griglia?: [{s, d}], lancioTT?: metri}
+   *       pilota: { nome, sigla } del giocatore, playerLivery, wet, seed, autoIA?: [indici di CARS], griglia?: [{s, d}], lancioTT?: metri}
    */
   constructor(opt) {
     this.opt = opt;
@@ -130,11 +144,10 @@ export class Race {
     // veloce partiva in pole e nessuno sorpassava; mescolata del tutto, un lento in pole faceva da tappo a tutta la gara
     // 15-12: fra un pilota e il successivo 0,9% di ritmo (prima 0,45%): fra vicini 1 s al giro a Monza invece di 0,4,
     // abbastanza perché chi è più veloce chiuda un sorpasso (docs/ia-forza-piloti.html §5). Il primo resta uguale
-    const profiles = PILOTI.slice(0, n).map((p, k) => ({ ...p, skill: 1.0 - k * BRAVURA_PASSO - this.rand() * 0.006, aggr: this.rand() }));
+    const profiles = PILOTI.slice(0, n).map((p, k) => ({ ...p, pilota: k, skill: 1.0 - k * BRAVURA_PASSO - this.rand() * 0.006, aggr: this.rand() }));
     const posto = profiles.map((p, k) => [k + (this.rand() * 2 - 1) * GRIGLIA_SPARSA, p]).sort((a, b) => a[0] - b[0]);
     posto.forEach(([, p], k) => { profiles[k] = p; });
     let ai = 0;
-    const liveries = LIVREE.map((_, k) => k).filter((k) => k !== (opt.playerLivery ?? -1));
     for (let slot = 0; slot < n; slot++) {
       const isP = slot === pslot;
       // auto dell'IA: opt.autoIA = indici di CARS fra cui scegliere (predefinito: tutte e sei)
@@ -165,16 +178,18 @@ export class Race {
       car.passaggi = []; car.passo0 = Math.ceil(dist / PASSO_DISTACCHI);
       if (isP) {
         car.isPlayer = true;
-        car.nome = 'Tu';
+        car.nome = opt.pilota?.nome || 'Tu';
+        car.sigla = opt.pilota?.sigla || 'TU';
         car.num = 1;
         car.livery = opt.playerLivery ?? 0;
+        car.livrea = LIVREE[car.livery] || LIVREE[0];
         this.player = car;
         this.drivers.push(null);
       } else {
         const prof = profiles[ai];
-        car.nome = prof.nome;
+        car.nome = prof.nome; car.sigla = prof.sigla; car.pilota = prof.pilota;
         car.num = prof.num;
-        car.livery = liveries[ai % liveries.length];
+        car.livrea = prof.livrea;
         ai++;
         const drv = new AIDriver(car, racingLineFor(tr, car.spec, this.wet), prof, opt.difficulty, this.rand);
         this.drivers.push(drv);
@@ -336,7 +351,7 @@ export class Race {
             if (car === this.player) {
               this.phase = 'finita'; this.endTime = this.time;
               // giro di rientro: l'auto del giocatore la guida l'IA (prudente), invece di restare senza pilota (Cubo Corse)
-              if (!car.distrutta) this.drivers[k] = new AIDriver(car, racingLineFor(tr, car.spec, this.wet), { nome: car.nome, skill: 0.97, aggr: 0.1 }, 'normale', this.rand);
+              if (!car.distrutta) this._affidaIA(k);
             }
           }
         }
@@ -454,8 +469,15 @@ export class Race {
   /** misura delle prestazioni (fase 2a, ?misura=1): l'auto del giocatore la guida l'IA, come dopo il traguardo */
   pilotaAutomatico() {
     const k = this.cars.indexOf(this.player);
-    if (k < 0) return;
-    this.drivers[k] = new AIDriver(this.player, racingLineFor(this.track, this.player.spec, this.wet), { nome: this.player.nome, skill: 0.97, aggr: 0.1 }, 'normale', this.rand);
+    if (k >= 0) this._affidaIA(k);
+  }
+
+  /** l'auto k passa all'IA (prudente), col modello di guida del profilo della pista: con quello scelto dal giocatore
+   *  l'IA a Colline taglia la chicane dei 3290 m */
+  _affidaIA(k) {
+    const car = this.cars[k], tr = this.track;
+    this.drivers[k] = new AIDriver(car, racingLineFor(tr, car.spec, this.wet), { nome: car.nome, skill: 0.97, aggr: 0.1 }, 'normale', this.rand);
+    car.modelloGuida = MODELLI_GUIDA[profiloIA(tr).guidaIA] || null;
   }
 
   /**

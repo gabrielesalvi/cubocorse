@@ -1,1 +1,1 @@
-cubo-corse 1.5.0 (ace01d1)
+cubo-corse 1.6.0 (d216366)

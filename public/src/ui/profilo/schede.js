@@ -5,12 +5,16 @@ import { SBLOCCHI } from './sblocchi.js';
 import { aperto, passi } from './progressi.js';
 import { num, ore } from './premi.js';
 import { PISTE } from './tracciati.js';
+import { iconaMedaglia } from './iconamedaglia.js';
 
 const classe = (x) => (x.tipo === 'vuoto' ? ' class="no"' : '');
 const tacche = (x) => `<i class="tacche${x.tacche.length > 1 ? '' : ' una'}">${x.tacche.map((k) => `<u><em style="width:${k * 100}%"></em></u>`).join('')}</i>`;
 
 const htmlBadge = (premi) => `<div class="bad">${premi.badge.map((x, i) => `<button data-k="badge" data-i="${i}"${classe(x)} aria-label="${esc(`${x.nome}: ${x.titolo}`)}"><img alt=""><b>${x.nome}</b>${x.tacche.length > 1 || x.conto ? tacche(x) : ''}<span>${x.sotto}</span></button>`).join('')}</div>`;
 const teca = (premi, k) => `<div class="teca">${premi[k].map((x, i) => `<button data-k="${k}" data-i="${i}"${classe(x)}><img alt=""${x.coppa ? ' class="coppe"' : ''}><span>${x.nome}</span><b>${x.sotto}</b></button>`).join('')}</div>`;
+
+/** i tempi da fare per oro, argento e bronzo, accanto alla medaglia a schermo intero; niente per coppe e badge */
+export const tempiMedaglia = (x) => (x.tempi ? `<ul class="tempi">${x.tempi.map((t) => `<li${t.preso ? ' class="preso"' : ''}>${iconaMedaglia(t.tipo)}<span>${t.nome}</span><b>${t.tempo}</b><i>${t.preso ? '✓' : ''}</i></li>`).join('')}</ul>` : '');
 
 // ------------------------------------------------------------------ riepilogo
 const mensola = (premi, k, nome) => `<section class="m-${k}"><h4>${nome}</h4><div class="mensola">${premi[k].map((x, i) => `<button data-k="${k}" data-i="${i}"${classe(x)} aria-label="${esc(`${x.titolo}, ${x.nome}`)}"><img alt=""></button>`).join('')}</div></section>`;

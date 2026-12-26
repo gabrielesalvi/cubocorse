@@ -2,6 +2,7 @@
 // Fase 0 (20-11-2026): un solo menu per le piste di Cubo Corse e di Circuit Studio. Ora, meteo, qualità e filtri
 // dipendono dal mondo che disegna la pista (voxel o pacchetto): li passa main.js.
 import { chiGuida } from './profilo/caschi.js';
+import { iconaMedaglia, LIVELLI } from './profilo/iconamedaglia.js';
 
 const $ = (id) => document.getElementById(id);
 export const fmt = (t) => {
@@ -9,6 +10,8 @@ export const fmt = (t) => {
   const m = Math.floor(t / 60), s = t - m * 60;
   return `${m}:${s.toFixed(3).padStart(6, '0')}`;
 };
+/** il «Migliore» da mostrare: nel time trial contano solo i giri validi, come per record e medaglie */
+export const giroMigliore = (race, p) => (race.timeTrial ? p.bestValido ?? Infinity : p.best);
 /** tempo di un settore: secondi con tre decimali (oltre il minuto come fmt) */
 export const fmtSett = (t) => (!isFinite(t) || t <= 0 ? '—' : t >= 60 ? fmt(t) : t.toFixed(3));
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
@@ -229,6 +232,14 @@ export class HUD {
     pop.className = `on ${e.colore}`;
     this._popT = 2.5;
   }
+  /** time trial: la medaglia della sessione accanto a «Migliore» (0 = nessuna). Scintilla quando arriva o sale, poi resta */
+  medaglia(livello) {
+    if (livello === this._med) return;
+    this._med = livello;
+    const el = $('hmed'), tipo = LIVELLI[livello - 1];
+    el.innerHTML = tipo ? iconaMedaglia(tipo) + '<i></i>'.repeat(5) : '';
+    if (tipo) el.setAttribute('aria-label', `Medaglia: ${tipo}`); else el.removeAttribute('aria-label');
+  }
   message(text, ms = 1800) {
     this.el.msg.textContent = text;
     this.el.msg.classList.add('on');
@@ -279,7 +290,7 @@ export class HUD {
     }
     $('hposn').textContent = '/' + race.cars.length;
     e.cur.textContent = race.started && !player.finished ? fmt(race.time - player.lapStart) : player.finished ? fmt(player.lapTimes.at(-1)) : '0:00.000';
-    e.best.textContent = fmt(player.best);
+    e.best.textContent = fmt(giroMigliore(race, player));
     e.last.textContent = fmt(player.lapTimes.at(-1));
     // giro invalidato → scritta che resta accanto ai tempi fino a fine giro; l'ultimo giro non valido barrato (Circuit Studio rev. 17)
     const inval = race.started && !player.finished && player.lap > 0 && player.lapPulito === false;

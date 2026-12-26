@@ -11,7 +11,7 @@ import { preparaMio } from './caschi.js';
 import { profilo } from './profilo.js';
 import { contatori } from './progressi.js';
 import { premiDi } from './premi.js';
-import { linguette, scheda } from './schede.js';
+import { linguette, scheda, tempiMedaglia } from './schede.js';
 
 const nomeDisegno = (id) => DISEGNI.find((d) => d[0] === id)[1];
 /** inquadrature delle miniature */
@@ -83,7 +83,7 @@ export class PaginaProfilo {
     const metti = () => {
       const x = lista[i];
       q('.gira').hidden = !!x.spilla || x.tipo === 'vuoto';
-      q('.tit').innerHTML = `<b>${x.nome}</b><p>${esc(x.titolo)}</p>${x.testo.map((t) => `<p>${esc(t)}</p>`).join('')}`;
+      q('.tit').innerHTML = `<b>${x.nome}</b><p>${esc(x.titolo)}</p>${x.testo.map((t) => `<p>${esc(t)}</p>`).join('')}${tempiMedaglia(x)}`;
       this.vetrina.mostra(x.fai(true), q('.pro-vetrina'), { raggio: { spilla: 1.3, coppa: 1.16, medaglia: 1.13 }[forma(x)], yaw: -0.25, pitch: x.coppa ? 0.12 : 0.08, da: -0.25 - Math.PI * 1.5, nome: `${x.titolo}, ${x.nome}: trascina per girare` });
     };
     this.via = () => { this.via = null; el.remove(); this.cascoVivo(); this.el.querySelector(`button[data-k="${k}"][data-i="${i}"]`)?.focus(); };

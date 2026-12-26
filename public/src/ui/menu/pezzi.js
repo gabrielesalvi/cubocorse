@@ -5,6 +5,7 @@ import { LIVREE } from '../../sim/race.js';
 import { esc, fmt } from '../record.js';
 import { condizioniCoppa, metriGiro } from '../profilo/coppe.js';
 import { MEDAGLIE } from '../profilo/sblocchi.js';
+import { MEDAGLIA } from '../profilo/iconamedaglia.js';
 import * as COM from '../comunicazioni.js';
 import { MODI, tempo } from './primati.js';
 import { nomiPista, tipi, dati } from './selettore.js';
@@ -26,7 +27,6 @@ const IC_METEO = { sereno: `${NUBE}<path d="M4 4l16 17"/>`, nuvoloso: NUBE, piog
 const GIU = '<path d="M5 9l7 7 7-7"/>', SU = '<path d="M5 15l7-7 7 7"/>', SX = '<path d="M15 5l-7 7 7 7"/>', DX = '<path d="M9 5l7 7-7 7"/>';
 const SI = '<path d="M5 12.5l4.5 4.5L19 7.5"/>', NO = '<path d="M6 6l12 12M18 6L6 18"/>';
 const COPPA = '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>';
-const MEDAGLIA = '<circle cx="12" cy="15.5" r="5.5"/><path d="M9 10.5L5.5 3h4L12 8.5 14.5 3h4L15 10.5"/>';
 
 /** il contorno della pista come percorso SVG in un quadrato di 100, stretto intorno al disegno */
 function percorso(pts) {

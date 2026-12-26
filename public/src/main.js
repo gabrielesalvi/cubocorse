@@ -20,6 +20,7 @@ import * as MON from './ui/mondiale.js';     // 30-11 fase 3: classifica mondial
 import { PaginaRecord } from './ui/paginarecord.js';
 import * as COM from './ui/comunicazioni.js';   // 11-12: comunicazioni (record battuti) con la campanella
 import { segnaGara } from './ui/profilo/coppe.js';
+import { medagliaDi } from './ui/profilo/progressi.js';
 import { preparaVinti, mostraVinti } from './ui/profilo/vinti.js';
 import * as PIL from './ui/pilota.js';            // 30-11 notte: statistiche del pilota ed eventi anonimi   // 30-11 sera: schermata dei record
 import { CameraRig, VISUALI_NOMI } from './gfx/cameras.js';
@@ -378,6 +379,7 @@ class App {
       settoriRecord: s.modo === 'tempo' ? REC.settoriRecord(this.pistaRecord()) : null,
     });
     this.hud.preparaSettori(this.race.confini.length + 1);
+    this.hud.medaglia(0);
     // time trial: fantasma del giro migliore per questa pista (uno solo, qualunque sia il comando: 21-11)
     if (this.ghost) { this.ghost.dispose(); this.ghost = null; }
     if (this.race.timeTrial) {
@@ -692,7 +694,7 @@ class App {
     if (!R || !p) { el.innerHTML = ''; return; }
     const nome = this.nomiPiste?.[this.pistaId()] || this.pista().nome;
     const chip = (t) => `<span class="chip">${t}</span>`;
-    const tempi = chip(`Migliore ${UI.fmt(p.best)}`) + chip(`Ultimo ${UI.fmt(p.lapTimes.at(-1))}`) + (p.pen ? chip(`Penalità +${p.pen} s`) : '');
+    const tempi = chip(`Migliore ${UI.fmt(UI.giroMigliore(R, p))}`) + chip(`Ultimo ${UI.fmt(p.lapTimes.at(-1))}`) + (p.pen ? chip(`Penalità +${p.pen} s`) : '');
     if (R.timeTrial) {
       el.innerHTML = `<div class="ptit">Time trial · ${nome}</div><div class="chips">${tempi}${chip(`Giri fatti ${Math.max(0, p.lap - 1)}`)}</div>`;
       return;
@@ -1385,7 +1387,8 @@ class App {
         this._catGiri[this.player.lapTimes.length - 1] = com;
         if (e.valido && e.campioni && e.campioni.length > 50 && !(e.tempo >= (this._mBest?.tempo ?? Infinity))) this._mBest = { tempo: e.tempo, canali: CANALI, dati: datiGhost(e.campioni), comando: com };
         if (race.timeTrial) {
-          this.audio.ready && this.audio.lap(e.best);
+          this.audio.ready && this.audio.lap(e.valido && e.tempo <= UI.giroMigliore(race, this.player));
+          this.hud.medaglia(medagliaDi(this.pistaId(), this.player.bestValido));   // solo i giri validi, come nel profilo
           const g = this.ghost && this.ghost.g;
           // un ghost solo per pista (21-11): si confronta con quello salvato, fatto con qualunque comando
           const vecchio = e.valido && e.campioni && e.campioni.length > 20 ? caricaGhost(this.pistaRecord()) : null;

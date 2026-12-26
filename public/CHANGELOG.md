@@ -4,6 +4,12 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta nel
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## 1.6.1 — 26 dicembre 2026
+
+- Time trial: quando fai un tempo da medaglia, la medaglia compare accanto a «Migliore» e ci resta.
+- Time trial: «Migliore» conta solo i giri validi.
+- Profilo: aprendo una medaglia vedi i tempi da fare per oro, argento e bronzo.
+
 ## 1.6.0 — 26 dicembre 2026
 
 ### Menu nuovo

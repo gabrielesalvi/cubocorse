@@ -9,8 +9,9 @@ import { MEDAGLIE, giriCoppa } from './sblocchi.js';
 import { PISTE } from './tracciati.js';
 import { medaglia, coppa, ombra, METALLI } from './premi3d.js';
 import { spillaDi } from './badge3d.js';
+import { LIVELLI } from './iconamedaglia.js';
 
-const LIVELLI = ['bronzo', 'argento', 'oro'], POSTI = ['oro', 'argento', 'bronzo'];
+const POSTI = ['oro', 'argento', 'bronzo'];
 const maiusc = (t) => t[0].toUpperCase() + t.slice(1), di = (t) => (t === 'bronzo' ? `di ${t}` : `d'${t}`);
 export const num = (x) => Math.round(x).toLocaleString('it-IT', { useGrouping: 'always' });
 /** minuti scritti in ore e minuti */
@@ -44,7 +45,8 @@ function badge([id, nome, serve, soglie, conta, scrivi], stat) {
 function medagliaPista(p, firma) {
   const giro = giroMigliore(p.id), l = medagliaDi(p.id, giro?.tempo), tipo = l ? LIVELLI[l - 1] : 'vuoto', poi = l < 3 ? [maiusc(LIVELLI[l]), decimi(MEDAGLIE[p.id][l])] : null;
   return { id: p.id, nome: p.nome, tipo, sotto: l ? fmt(giro.tempo) : poi.join(' a '), titolo: l ? `Medaglia ${di(tipo)}` : 'Medaglia da vincere',
-    testo: [!l && giro ? `Il tuo tempo: ${fmt(giro.tempo)}` : '', poi ? (l ? `Prossima: ${poi.join(' a ')}` : `${poi[0]} con un giro sotto ${poi[1]} nel time trial`) : ''].filter(Boolean),
+    testo: [giro ? `Il tuo tempo: ${fmt(giro.tempo)}` : 'Fai un giro valido nel time trial entro questi tempi'],
+    tempi: LIVELLI.map((t, k) => ({ tipo: t, nome: maiusc(t), tempo: decimi(MEDAGLIE[p.id][k]), preso: k < l })).reverse(),
     fai: (fine) => medaglia({ pista: p.nome, pts: p.pts, tipo, retro: l ? [fmt(giro.tempo), firma, giorno(giro.data)] : null }, fine) };
 }
 function coppaPista(p, firma, c) {

@@ -163,6 +163,7 @@ class App {
     }
     this.specchio = new Specchio(false);
     this.audio = new AudioEngine();
+    if (Q.get('motori') === 'vecchi') this.audio.motori = null;      // confronto a orecchio coi motori a oscillatori
     this.input = new Input();
     this.pad = new Pad();
     this.input.pad = this.pad;
@@ -284,6 +285,7 @@ class App {
         await cedi();
         job.tempi.push([performance.now(), 'installa']);
         this.installa(M, res, chiave);
+        this.preparaSuoni();
         this.ultimoCarico = tempiCarico(t.id, job.tempi, this._tInstalla);
       } catch (e) {
         if (M) { try { M.distruggi(); } catch { /* niente */ } } else canvas.remove();
@@ -413,9 +415,9 @@ class App {
         }).catch((e) => { if (this.race === race && remoto.tipo !== 'mio') this.hud.message(`GHOST NON DISPONIBILE · ${String(e.message).toUpperCase()}`, 2600); });
       }
     }
-    // nel time trial la pausa ha solo «Termina la sessione»: la schermata dei giri che segue ha già Rigioca e Menu
-    $id('bfinett').classList.toggle('hidden', !this.race.timeTrial);
-    document.querySelector('#pause .pdue').classList.toggle('hidden', !!this.race.timeTrial);
+    // nel time trial la pausa ha «Riparti» e «Termina»: la schermata dei giri che segue ha già Rigioca e Menu
+    $id('pduett').classList.toggle('hidden', !this.race.timeTrial);
+    $id('pduegara').classList.toggle('hidden', !!this.race.timeTrial);
     this.input.sim = s.fisica === 'realistica';
     this.input.pedali = s.pedali || 'manuali';
     // via eventuali effetti di una distruzione precedente
@@ -467,6 +469,7 @@ class App {
     UI.showScreen('results', false);
     UI.showScreen('hud', true);
     this.mode = 'race';
+    this.audio.musica.daCapo();
     this.menu.segui();
     this.paused = false;
     this.dyn = null; // misura della risoluzione dinamica da capo a ogni gara
@@ -529,10 +532,7 @@ class App {
       UI.toast(this.settings.ghost ? 'Ghost visibile' : 'Ghost nascosto', 1000);
     });
     // L: nel time trial rilancio istantaneo prima dell'ultima curva, già in velocità
-    I.on('KeyL', () => {
-      if (this.mode !== 'race' || this.paused || this.photo || !this.race?.timeTrial) return;
-      if (this.race.rilancia(this.rl)) { this.rig.init = false; this.hud.lento = 0; }
-    });
+    I.on('KeyL', () => { if (!this.paused) this.rilancia(); });
     // T: traiettoria ideale; Shift+T passa dai colori dinamici a quelli fissi (per confrontarli), e la accende
     I.on('KeyT', (e) => {
       if (e?.shiftKey) {
@@ -579,6 +579,7 @@ class App {
         if (a === 'novita') this.apriNovita();
         if (a === 'chiudiNovita') UI.showScreen('novita', false);
         if (a === 'fineTT') this.fineTimeTrial();
+        if (a === 'riparti') { this.setPause(false); this.rilancia(); }
         if (a === 'pad') this.padUI.apri();
         if (a === 'photo') { this.setPause(false); this.togglePhoto(); }
         if (a === 'mute') this.impostaMuto(!this.settings.muto);
@@ -589,6 +590,12 @@ class App {
     // pausa: classifica o una parte delle impostazioni nel riquadro di destra
     document.querySelectorAll('#pause [data-pv]').forEach((b) => { b.onclick = () => this.vistaPausa(b.dataset.pv); });
     this.aggiornaInterruttori();
+  }
+
+  /** time trial: di nuovo al punto di lancio (tasto L, «Riparti» nella pausa) */
+  rilancia() {
+    if (this.mode !== 'race' || this.photo || !this.race?.timeTrial) return;
+    if (this.race.rilancia(this.rl)) { this.rig.init = false; this.hud.lento = 0; }
   }
 
   /** gara ricominciata (dalla pausa dopo la conferma, o «Rigioca» dai risultati) */
@@ -1255,6 +1262,7 @@ class App {
     if (this.audio.ready) {
       const mute = this.mode === 'loading' || this.mode === 'menu' || this.paused || this.photo;
       if (mute !== this.audio.paused) this.audio.pause(mute);
+      this.aggiornaMusica();
     }
     if (this.mode === 'loading') return;
     this.padFrame(dt);
@@ -1477,6 +1485,17 @@ class App {
       if (d < bd) { bd = d; best = c; }
     }
     return best;
+  }
+
+  /** la musica della pista suona dalla griglia all'arrivo; in pausa e in foto aspetta lì dov'è */
+  aggiornaMusica() {
+    const accesa = this.mode === 'race' && this.settings.musica !== false, aspetta = this.paused || this.photo || this.settings.muto;
+    this.audio.musica.passo(this.pistaId(), !accesa ? 'ferma' : aspetta ? 'pausa' : 'suona');
+  }
+  /** motori e musica si scaricano mentre si è nel menu, a pista pronta: in griglia ci sono già */
+  preparaSuoni() {
+    this.audio.motori?.precarica();
+    if (this.settings.musica !== false && !this.settings.muto) this.audio.musica.prepara(this.pistaId());
   }
 
   updateAudio(dt) {

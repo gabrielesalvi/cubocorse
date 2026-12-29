@@ -37,7 +37,8 @@ DOMINIO = 'cubocorse.gabrielesalvi.com'
 # 21-11 (Cubo Corse 1.0): anche CHANGELOG.md (pannello «Novità») e data/versioni-piste.json (record per versione della pista)
 # 01-12: anche privacy.html (informativa, link da Impostazioni › Info)
 # 09-12: anche cs/sorgenti/ (le grafiche dei manifesti delle piste di Circuit Studio, importate da tools/importa-cs.py)
-PRENDI = ('index.html', 'style.css', 'src/', 'vendor/', 'data/monza.json', 'data/spa.json', 'data/versioni-piste.json', 'data/nomi-vietati.json', 'data/caschi-ia.webp', 'CHANGELOG.md', 'cs/viewer/', 'cs/pacchetti/', 'cs/sorgenti/',
+# anche data/plastico/ (scenario dei plastici dei record di Monza, Spa, Porto e Colline: senza, il plastico è senza palazzi né alberi veri)
+PRENDI = ('index.html', 'style.css', 'src/', 'vendor/', 'data/monza.json', 'data/spa.json', 'data/versioni-piste.json', 'data/nomi-vietati.json', 'data/caschi-ia.webp', 'data/plastico/', 'CHANGELOG.md', 'cs/viewer/', 'cs/pacchetti/', 'cs/sorgenti/',
           'manifest.webmanifest', 'sw.js', 'icone/', 'privacy.html')
 GOOGLE = '''  <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

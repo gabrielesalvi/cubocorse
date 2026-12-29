@@ -535,7 +535,11 @@ export class AIDriver {
         let ds = o.proj.s - s;
         if (ds > tr.length / 2) ds -= tr.length;
         if (ds < -tr.length / 2) ds += tr.length;
-        if (Math.abs(ds) > car.halfL + (o.halfL || 2.4) + 1) continue;
+        const lungo = car.halfL + (o.halfL || 2.4), dd = Math.abs(o.proj.d - p.d);
+        if (Math.abs(ds) > lungo + 1) continue;
+        // in fila (una davanti all'altra, senza sovrapporsi in lunghezza) non è di fianco: nei tornanti lenti in coda ci si
+        // avvicina così, e sterzare via a metà curva manda larghe. Alla distanza pensa chi segue
+        if (Math.abs(ds) > lungo && dd < car.halfW + (o.halfW || 1)) continue;
         const lato = Math.sign(o.proj.d - p.d) || 1;
         const vdO = o.vx * tr.nx[o.proj.i] + o.vz * tr.nz[o.proj.i];
         let g = Infinity;

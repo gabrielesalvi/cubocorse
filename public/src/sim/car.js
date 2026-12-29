@@ -14,52 +14,39 @@ const SAGOMA = [1, -1, 1, 1, -1, -1, -1, 1, 1, 0, -1, 0, 0, -1, 0, 1];
 // un po' di più, guardrail e reti si deformano, le gomme e il TecPro assorbono quasi tutto e frenano la strisciata.
 const BARRIERA = { [BAR.WALL]: { e: 0.15, mu: 0.32 }, [BAR.GUARDRAIL]: { e: 0.1, mu: 0.38 }, [BAR.FENCE]: { e: 0.08, mu: 0.42 }, [BAR.TECPRO]: { e: 0.04, mu: 0.6 }, def: { e: 0.1, mu: 0.4 } };
 
-// Sei auto (fase 0, decisione di Gabriele del 19-11): le tre di Cubo Corse e le tre di Circuit Studio, che cambiano
-// nome e id (prima coincidevano: falco, vespro, orsa). La Fast 74 è fuori dal gioco (il modello resta in Circuit Studio).
+// Tre macchine, ognuna in due versioni che cambiano solo nell'aspetto: a cubi e «lowpoly». La scheda tecnica (fisica, ingombri,
+// motore e voce) è una sola per coppia, così le due versioni non possono allontanarsi.
 // a, b = distanza del baricentro dall'asse anteriore e posteriore (m); iz = momento d'inerzia / massa (m²);
-// aeroAnt = quota anteriore del carico aerodinamico (0,5 se manca). modello = come si disegna: 'voxel' (carmodel.js,
-// Cubo Corse) o 'lowpoly' (auto3d.js, Circuit Studio, con forma = la sagoma di Circuit Studio da usare).
+// aeroAnt = quota anteriore del carico aerodinamico (0,5 se manca).
+// - equilibrata: motore anteriore centrale e cambio al posteriore (transaxle), pesi quasi 50/50 (Mercedes-AMG GT3);
+// - agile: motore posteriore a sbalzo, passo corto, peso sul posteriore, molta aderenza e poca inerzia (Porsche 911 GT3 R);
+// - veloce sul dritto: motore centrale, coda lunga a bassa resistenza, meno carico, più inerzia (McLaren F1 GTR Longtail).
+// Agile e veloce: 40% del carico aerodinamico davanti, perché con il 50% sopra i 150 km/h sovrasterzano
+// (docs/fisica-cc-cs-v2.html §4.4).
+const EQUILIBRATA = {
+  tipo: 'Equilibrata', motore: 'V8 6,2 litri aspirato, anteriore centrale, cambio al posteriore', disposizione: 'anteriore centrale',
+  mass: 1300, power: 420000, mu: 1.72, df: 1.32, cd: 0.48, a: 1.33, b: 1.30, iz: 1.55, halfL: 2.38, cyl: 8, idleHz: 0.9,
+  voce: { base: 0.45, grinta: 0.85 },
+};
+const AGILE = {
+  tipo: 'Agile', motore: 'boxer 6 cilindri 4,0 litri aspirato, posteriore a sbalzo', disposizione: 'posteriore',
+  mass: 1240, power: 393000, mu: 1.73, df: 1.40, cd: 0.51, a: 1.52, b: 0.94, iz: 1.32, halfL: 2.30, aeroAnt: 0.40, cyl: 6, fam: 'b6', idleHz: 1.1,
+  voce: { base: 0.7, grinta: 0.8 },
+};
+const VELOCE = {
+  tipo: 'Veloce sul dritto', motore: 'V12 6,0 litri aspirato, centrale', disposizione: 'centrale',
+  mass: 1280, power: 430000, mu: 1.69, df: 1.18, cd: 0.42, a: 1.50, b: 1.22, iz: 1.75, halfL: 2.47, aeroAnt: 0.40, cyl: 12, idleHz: 1.2,
+  voce: { base: 0.8, grinta: 0.65 },
+};
+// modello = come si disegna: 'voxel' (carmodel.js) o 'lowpoly' (auto3d.js, con forma = la sagoma di Circuit Studio da usare).
+// L'ordine conta: record e ghost salvano anche l'indice.
 export const CARS = [
-  // --- Cubo Corse: «balance of performance» fra tre carrozzerie
-  {
-    id: 'falco', nome: 'Falco GT', tipo: 'Berlinetta a motore anteriore', modello: 'voxel',
-    mass: 1320, power: 420000, mu: 1.68, df: 1.30, cd: 0.49, a: 1.18, b: 1.47, cyl: 8, idleHz: 0.9,
-    voce: { base: 0.5, grinta: 0.75 },
-  },
-  {
-    id: 'vespro', nome: 'Vespro R', tipo: 'Centrale, corta e nervosa', modello: 'voxel',
-    mass: 1260, power: 405000, mu: 1.72, df: 1.42, cd: 0.51, a: 1.34, b: 1.26, cyl: 6, idleHz: 1.1,
-    voce: { base: 0.65, grinta: 0.9 },
-  },
-  {
-    id: 'orsa', nome: 'Orsa CL', tipo: 'Coda lunga, velocissima sul dritto', modello: 'voxel',
-    mass: 1300, power: 412000, mu: 1.66, df: 1.24, cd: 0.45, a: 1.30, b: 1.40, cyl: 12, idleHz: 1.2,
-    voce: { base: 0.8, grinta: 0.6 },
-  },
-  // --- Circuit Studio (04-11): ispirate a tre GT vere
-  // - equilibrata: motore anteriore centrale e cambio al posteriore (transaxle), pesi quasi 50/50 (Mercedes-AMG GT3);
-  // - agile: motore posteriore a sbalzo, passo corto, peso sul posteriore, molta aderenza e poca inerzia (Porsche 911 GT3 R);
-  // - veloce sul dritto: motore centrale, coda lunga a bassa resistenza, meno carico, più inerzia (McLaren F1 GTR Longtail).
-  // Calabrone e Airone: 40% del carico aerodinamico davanti (decisione del 17-11): con il 50% fisso sopra i 150 km/h
-  // sovrasterzavano (posteriore −12,1% e −4,6% di tenuta a 200 km/h, docs/fisica-cc-cs-v2.html §4.4).
-  {
-    id: 'astore', nome: 'Astore GT8', era: 'Falco GT8', tipo: 'Equilibrata', ispirata: 'Mercedes-AMG GT3', modello: 'lowpoly', forma: 'falco',
-    motore: 'V8 6,2 litri aspirato, anteriore centrale, cambio al posteriore', disposizione: 'anteriore centrale',
-    mass: 1300, power: 410000, mu: 1.70, df: 1.32, cd: 0.48, a: 1.33, b: 1.30, iz: 1.55, halfL: 2.38, cyl: 8, idleHz: 0.9,
-    voce: { base: 0.45, grinta: 0.85 },
-  },
-  {
-    id: 'calabrone', nome: 'Calabrone RS', era: 'Vespro RS', tipo: 'Agile', ispirata: 'Porsche 911 GT3 R', modello: 'lowpoly', forma: 'vespro',
-    motore: 'boxer 6 cilindri 4,0 litri aspirato, posteriore a sbalzo', disposizione: 'posteriore',
-    mass: 1240, power: 380000, mu: 1.73, df: 1.40, cd: 0.50, a: 1.52, b: 0.94, iz: 1.32, halfL: 2.30, aeroAnt: 0.40, cyl: 6, fam: 'b6', idleHz: 1.1,
-    voce: { base: 0.7, grinta: 0.8 },
-  },
-  {
-    id: 'airone', nome: 'Airone LT', era: 'Orsa LT', tipo: 'Veloce sul dritto', ispirata: 'McLaren F1 GTR Longtail', modello: 'lowpoly', forma: 'orsa',
-    motore: 'V12 6,0 litri aspirato, centrale', disposizione: 'centrale',
-    mass: 1280, power: 425000, mu: 1.66, df: 1.18, cd: 0.425, a: 1.50, b: 1.22, iz: 1.75, halfL: 2.47, aeroAnt: 0.40, cyl: 12, idleHz: 1.2,
-    voce: { base: 0.8, grinta: 0.65 },
-  },
+  { id: 'falco', nome: 'Falco GT', modello: 'voxel', ...EQUILIBRATA },
+  { id: 'vespro', nome: 'Vespro R', modello: 'voxel', ...AGILE },
+  { id: 'orsa', nome: 'Orsa CL', modello: 'voxel', ...VELOCE },
+  { id: 'astore', nome: 'Astore GT8', era: 'Falco GT8', ispirata: 'Mercedes-AMG GT3', modello: 'lowpoly', forma: 'falco', ...EQUILIBRATA },
+  { id: 'calabrone', nome: 'Calabrone RS', era: 'Vespro RS', ispirata: 'Porsche 911 GT3 R', modello: 'lowpoly', forma: 'vespro', ...AGILE },
+  { id: 'airone', nome: 'Airone LT', era: 'Orsa LT', ispirata: 'McLaren F1 GTR Longtail', modello: 'lowpoly', forma: 'orsa', ...VELOCE },
 ];
 /** indice dell'auto con quell'id (−1 se non c'è) */
 export const indiceAuto = (id) => CARS.findIndex((c) => c.id === id);
@@ -237,6 +224,8 @@ export class Car {
       const E = dw >= 0 ? tr.R : tr.L;
       // libero (17-11-2026): giro libero su una mappa, la superficie si legge sotto la ruota (MappaLibera)
       let type = tr.libero ? tr.superficieIn(this.x + ox, this.z + oz) : ad <= hw ? SURF.ROAD : ad <= hw + E.kerb[p.i] ? SURF.KERB : E.verde && ad <= hw + E.kerb[p.i] + E.verde[p.i] ? SURF.RUNOFF : E.run[p.i];
+      // 29-12 (da Circuit Studio, 21-12 passo 3): circuiti dalla mappa, la superficie dai poligoni che si vedono; fuori da tutti, la via di fuga
+      if (tr.supIn) { type = tr.supIn(this.x + ox, this.z + oz); if (type < 0) type = E.run[p.i]; }
       // Spa (15-12): la corsia box vera è asfalto anche dove la via di fuga davanti è erba o ghiaia (sotto la ruota)
       if ((type === SURF.GRASS || type === SURF.GRAVEL) && tr.pit?.percorso && tr.inCorsia(this.x + ox, this.z + oz)) type = SURF.RUNOFF;
       this.surfaces[k] = type;

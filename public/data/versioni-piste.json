@@ -4,8 +4,20 @@
  "fisica": {
   "n": 1,
   "dal": "2026-11-21",
-  "impronta": "7323567c06df",
-  "nota": "prima versione ufficiale (Cubo Corse 1.0)"
+  "impronta": "a04767a3e24e",
+  "nota": "prima versione ufficiale (Cubo Corse 1.0)",
+  "ritocchi": [
+   {
+    "dal": "2026-12-29",
+    "impronta_prima": "7323567c06df",
+    "nota": "tre macchine, ognuna uguale nelle due versioni, e ritocco leggero: classifiche mantenute per scelta di Gabriele"
+   },
+   {
+    "dal": "2026-12-29",
+    "impronta_prima": "7b6de15c3f6a",
+    "nota": "tre macchine portate alla velocità della Vespro di prima: classifiche mantenute per scelta di Gabriele"
+   }
+  ]
  },
  "piste": {
   "porto": [
@@ -259,6 +271,17 @@
       "nota": "15-12 notte: vie di fuga (materiali dalla foto, fascia d'asfalto, pendenza dal LiDAR), muretto finto fuori da La Source, cordolo interno di Malmedy (non ancora pubblicata)"
      }
     ]
+   }
+  ],
+  "mappa-castegnello-2-B": [
+   {
+    "v": 1,
+    "dal": "2026-12-29",
+    "gioco": "1.7.0",
+    "fisica": 1,
+    "pacchetto": 1,
+    "impronta": "f8a94d7138ac",
+    "nota": "pista nuova"
    }
   ]
  }

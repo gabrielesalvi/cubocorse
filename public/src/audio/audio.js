@@ -1,6 +1,7 @@
 // Cubo Corse — modulo audio.
 //
-// Tutto è sintetizzato con WebAudio: nessun file audio, nessuna libreria.
+// Tutto è sintetizzato, senza librerie: quasi tutto qui, con WebAudio; i motori sono calcolati prima (motori/) e qui
+// restano a oscillatori come riserva. Di registrato c'è solo la musica delle piste (musica.js), che entra nel master.
 // Struttura del grafo:
 //
 //   motore giocatore ─┐
@@ -16,6 +17,9 @@
 // I loop continui sono creati una volta sola in init(); a ogni frame si
 // cambiano soltanto parametri, sempre con setTargetAtTime. Gli eventi brevi
 // creano nodi usa-e-getta che si scollegano da soli a fine suono.
+
+import { MotoriVeri } from './motori/gioco.js';
+import { Musica } from './musica.js';
 
 const RPM_MIN = 1300;          // minimo
 const RPM_MAX = 8300;          // limitatore (massimo)
@@ -231,6 +235,8 @@ export class AudioEngine {
     this._altrove = false;      // chi gioca sta guardando un'altra scheda o finestra
     this._L = { x: 0, y: 0, z: 0, yaw: 0 };
     this._scrapeOn = false;
+    this.motori = new MotoriVeri();      // null = motori a oscillatori
+    this.musica = new Musica();
     this._azzera();
   }
 
@@ -306,6 +312,8 @@ export class AudioEngine {
     this._mix.connect(comp); comp.connect(this._master);
     this._master.connect(this._muto); this._muto.connect(lim);
     lim.connect(ctx.destination); lim.connect(this._analisi);
+
+    this.musica.collega(ctx, this._master);           // dopo il compressore: i motori non la fanno pompare
 
     // --- riverbero ---
     this._verbIn = this._g(1);
@@ -522,13 +530,14 @@ export class AudioEngine {
     // sibilo degli ingranaggi a denti dritti (si sente in abitacolo e in retro)
     M.whine = this._o('triangle', 400);
     M.whineG = this._g(0);
-    M.whine.connect(M.whineG); M.whineG.connect(M.out);
+    M.whine.connect(M.whineG);
 
     // uscita: abitacolo (ovattato) → galleria (rimbombo) → bus giocatore
     M.abit = this._f('lowpass', 18000, 0);
     M.galleria = this._f('lowshelf', 150); M.galleria.gain.value = 0;
     M.popIn = this._g(1);       // scoppiettii e sfiati entrano qui
-    M.out.connect(M.abit); M.popIn.connect(M.abit);
+    M.out.connect(M.abit); M.popIn.connect(M.abit); M.whineG.connect(M.popIn);
+    M.staccato = false;         // true = suona il motore vero e gli oscillatori non arrivano all'uscita
     M.abit.connect(M.galleria); M.galleria.connect(this._busGiocatore);
 
     for (const o of [M.saw, M.sq, M.sub, M.car, M.am, M.turbo, M.whine]) this._avvia(o);
@@ -575,9 +584,11 @@ export class AudioEngine {
     }
     const rn = clamp((rpm - RPM_MIN) / (RPM_MAX - RPM_MIN), 0, 1);
     const minimo = 1 - rn;
-    const f0 = (rpm / 60) * cyl / 2;
     const cockpit = !!st.cockpit;
     const tunnel = clamp(num(st.tunnel, 0), 0, 1);
+    this._aggiornaAbitacolo(p, rpm, thr, rn, cockpit, tunnel);
+    if (this._motoreVero(dt, p, rpm, thr, cockpit, tunnel)) { m.thrPrev = thr; m.boost = 0; return; }
+    const f0 = (rpm / 60) * cyl / 2;
 
     this._p(M.freq.offset, f0, 0.012);
     // jitter: passeggiata casuale sul detune, più ampia al minimo
@@ -629,21 +640,6 @@ export class AudioEngine {
       this._p(M.turboG.gain, 0, 0.05);
     }
 
-    // ingranaggi
-    const gear = num(p.gear, 1);
-    const speed = Math.abs(num(p.speed, 0));
-    if (gear === -1) {
-      this._p(M.whine.frequency, 260 + speed * 75, 0.03);
-      this._p(M.whineG.gain, 0.05 * clamp(speed / 4, 0, 1), 0.05);
-    } else {
-      this._p(M.whine.frequency, (rpm / 60) * 23, 0.02);
-      this._p(M.whineG.gain, (cockpit ? 0.006 + 0.014 * thr * rn : 0.0015) * clamp(speed / 10, 0, 1), 0.05);
-    }
-
-    // abitacolo e galleria
-    this._p(M.abit.frequency, cockpit ? 2300 + 1200 * thr : 18000, 0.08);
-    this._p(M.galleria.gain, 7 * tunnel, 0.1);
-
     // limitatore: tagli d'accensione a raffica
     if (rpm >= RPM_LIM && m.blip <= 0 && thr > 0.3) {
       if (t >= m.limProssimo) {
@@ -666,6 +662,31 @@ export class AudioEngine {
       }
     }
     m.thrPrev = thr;
+  }
+
+  /** motore scoppio per scoppio al posto degli oscillatori; false = non è ancora arrivato (o è spento): suonano loro */
+  _motoreVero(dt, p, rpm, thr, cockpit, tunnel) {
+    const M = this._mot, volume = (cockpit ? 1.15 : 1) * (1 + 0.35 * tunnel), limite = rpm >= RPM_LIM && this._m.blip <= 0 && thr > 0.3;
+    const suona = !!this.motori?.passoMio(this._ctx, M.popIn, dt, chiaveFamiglia(p.cyl, p.fam), { giri: rpm, gas: thr, limite, volume });
+    if (suona !== M.staccato) {
+      M.staccato = suona;
+      if (suona) M.out.disconnect(); else M.out.connect(M.abit);
+    }
+    return suona;
+  }
+
+  /** ingranaggi, abitacolo e galleria: uguali per i motori veri e per quelli a oscillatori */
+  _aggiornaAbitacolo(p, rpm, thr, rn, cockpit, tunnel) {
+    const M = this._mot, speed = Math.abs(num(p.speed, 0));
+    if (num(p.gear, 1) === -1) {
+      this._p(M.whine.frequency, 260 + speed * 75, 0.03);
+      this._p(M.whineG.gain, 0.05 * clamp(speed / 4, 0, 1), 0.05);
+    } else {
+      this._p(M.whine.frequency, (rpm / 60) * 23, 0.02);
+      this._p(M.whineG.gain, (cockpit ? 0.006 + 0.014 * thr * rn : 0.0015) * clamp(speed / 10, 0, 1), 0.05);
+    }
+    this._p(M.abit.frequency, cockpit ? 2300 + 1200 * thr : 18000, 0.08);
+    this._p(M.galleria.gain, 7 * tunnel, 0.1);
   }
 
   // Scoppio nello scarico: botto di rumore a banda + colpo grave.
@@ -1106,7 +1127,7 @@ export class AudioEngine {
     this._rumoreAvv.connect(v.nbp); v.nbp.connect(v.ng); v.ng.connect(v.fade);
     v.fade.connect(v.pan); v.pan.connect(this._busAvv);
     this._avvia(v.o1); this._avvia(v.o2);
-    v.dPrev = -1; v.vr = 0; v.cyl = 0; v.attiva = false;
+    v.dPrev = -1; v.vr = 0; v.cyl = 0; v.attiva = false; v.staccato = false;
     return v;
   }
 
@@ -1125,7 +1146,7 @@ export class AudioEngine {
     for (let i = 0; i < this._voci.length; i++) {
       const v = this._voci[i];
       const c = i < n ? cars[i] : null;
-      if (!c || !finito(c.x) || !finito(c.z)) { this._zittisci(v); continue; }
+      if (!c || !finito(c.x) || !finito(c.z)) { this._zittisci(v); this.motori?.zitto(i); continue; }
       const cy = num(c.y, 0);
       const dx = c.x - L.x, dy = cy - L.y, dz = c.z - L.z;
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -1138,7 +1159,7 @@ export class AudioEngine {
 
       const fade = d >= DIST_MAX ? 0 : d > DIST_SFUMA ? (DIST_MAX - d) / (DIST_MAX - DIST_SFUMA) : 1;
       this._p(v.fade.gain, fade, 0.05);
-      if (fade <= 0) { v.attiva = false; continue; }   // sospesa: niente aggiornamenti
+      if (fade <= 0) { v.attiva = false; this.motori?.zitto(i); continue; }   // sospesa: niente aggiornamenti
       this._posPanner(v.pan, c.x, cy, c.z, !v.attiva);
       v.attiva = true;
 
@@ -1154,18 +1175,24 @@ export class AudioEngine {
       // Doppler approssimato, con detune limitato
       const cent = clamp(1200 * Math.log2(C_SUONO / (C_SUONO + v.vr)), -DOPPLER_MAX_CENT, DOPPLER_MAX_CENT);
       const mul = Math.pow(2, cent / 1200);
-      const f0 = (rpm / 60) * cyl / 2 * mul;
-      this._p(v.o1.frequency, f0 / 2, 0.02);
-      this._p(v.o2.frequency, f0, 0.02);
-      let fc = v.F.lp * (500 + 1600 * rn + 2200 * thr) * (0.8 + 0.4 * base);
-      fc = clamp(Math.max(fc, f0 * 2), 150, 9000);
-      this._p(v.lp.frequency, fc, 0.04);
-      this._p(v.g.gain, 0.12 + 0.2 * thr + 0.06 * rn, 0.05);
+      const vero = !!this.motori?.passoAltro(this._ctx, v.fade, i, chiaveFamiglia(cyl, fam), rpm, thr, mul);
+      if (vero !== v.staccato) { v.staccato = vero; if (vero) v.g.disconnect(); else v.g.connect(v.fade); }
+      if (!vero) this._oscillatoriAvversario(v, (rpm / 60) * cyl / 2 * mul, thr, rn, base);
 
       const sk = clamp(num(c.skid, 0) / 1.6, 0, 1);
       this._p(v.ng.gain, 0.6 * sk, 0.05);
       this._p(v.nbp.frequency, (1300 + 600 * sk) * mul, 0.05);
     }
+  }
+
+  /** motore a oscillatori di un avversario; f0 = scoppi al secondo */
+  _oscillatoriAvversario(v, f0, thr, rn, base) {
+    this._p(v.o1.frequency, f0 / 2, 0.02);
+    this._p(v.o2.frequency, f0, 0.02);
+    let fc = v.F.lp * (500 + 1600 * rn + 2200 * thr) * (0.8 + 0.4 * base);
+    fc = clamp(Math.max(fc, f0 * 2), 150, 9000);
+    this._p(v.lp.frequency, fc, 0.04);
+    this._p(v.g.gain, 0.12 + 0.2 * thr + 0.06 * rn, 0.05);
   }
 
   _zittisci(v) {
@@ -1233,7 +1260,8 @@ export class AudioEngine {
       this._aggiornaSuolo(d, t, p, st);
       this._aggiornaAvversari(d, t, Array.isArray(st.cars) ? st.cars : []);
     } catch (e) {
-      // l'audio non deve mai far cadere il gioco
+      // l'audio non deve mai far cadere il gioco; e se il guasto è nei motori veri, tornano quelli a oscillatori
+      if (this.motori) { this.motori.chiudi(); this.motori = null; }
       if (!this._erroreSegnalato) { console.error('[audio] update', e); this._erroreSegnalato = true; }
     }
   }
@@ -1295,9 +1323,9 @@ export class AudioEngine {
     g.setTargetAtTime(dir > 0 ? 0.3 : 0.5, t, 0.008);
     g.setTargetAtTime(1, t + (dir > 0 ? 0.075 : 0.05), 0.03);
     this._clack(t + 0.01);
+    if (dir < 0) this._m.blip = DURATA_DOPPIETTA;      // doppietta
+    if (M.staccato) { this.motori?.mio?.cambio(dir > 0); return; }
     if (dir < 0) {
-      // doppietta + scoppi
-      this._m.blip = DURATA_DOPPIETTA;
       const n = 1 + Math.floor(Math.random() * 3);
       for (let i = 0; i < n; i++) this._scoppio(caso(0.4, 0.85), t + 0.09 + i * caso(0.04, 0.08));
     } else if (Math.random() < 0.3) {
@@ -1590,6 +1618,7 @@ export class AudioEngine {
     const ctx = this._ctx;
     this._ctx = null;
     this._azzera();
+    this.motori?.butta(); this.musica.collega(null, null);
     if (ctx && ctx.close) { try { ctx.close().catch(() => {}); } catch { /* niente */ } }
   }
 }

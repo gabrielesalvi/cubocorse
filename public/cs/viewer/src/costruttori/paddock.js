@@ -20,6 +20,11 @@ function cartelloLimite(n) {
 }
 const guarda = (m, p, z, dir) => { m.position.set(p[0], p[1], z); m.up.set(0, 0, 1); m.lookAt(p[0] + dir[0], p[1] + dir[1], z); return m; };
 
+/** Comune del cartello sul traguardo (23-12: tutti dicevano «Roncadelle»). Lo scrive il costruttore dalla mappa (comune_nome);
+ *  i pacchetti di Roncadelle, di Brescia e dei comuni a mano lo ricavano dall'id. Altrimenti il cartello non nomina nessun comune. */
+const COMUNI_ID = [[/^roncadelle/, 'Roncadelle'], [/^castel-mella/, 'Castel Mella'], [/^torbole-casaglia/, 'Torbole Casaglia'], [/^castegnato/, 'Castegnato'], [/^brescia/, 'Brescia']];
+export const comuneDi = (c) => c.comune_nome || (COMUNI_ID.find(([r]) => r.test(c.id || '')) || [])[1] || '';
+
 /** dati = pacchetto; v = versione. Ritorna {gruppo, semaforo: {setLuci(n)}} */
 export function paddock(dati, v) {
   const { circuito, terreno, comune, versioni } = dati, V = versioni[v], lv = V.livelli;
@@ -183,7 +188,7 @@ export function paddock(dati, v) {
         extra.push(guarda(new THREE.Mesh(geo, mat), q, zg + H + zr, [-T[0], -T[1]]));
       }
     }
-    const sc = cartello('CIRCUITO CITTADINO DI RONCADELLE', { colore: '#ffffff', sfondo: '#1d1f22', larghezza: Math.min(span - 2, 14), altezza: 0.9, font: 'bold 64px Arial, sans-serif' });
+    const sc = cartello(`CIRCUITO CITTADINO${comuneDi(circuito) ? ' DI ' + comuneDi(circuito).toUpperCase() : ''}`, { colore: '#ffffff', sfondo: '#1d1f22', larghezza: Math.min(span - 2, 14), altezza: 0.9, font: 'bold 64px Arial, sans-serif' });
     if (sc) { const q = at((dx - sx) / 2, -0.47); extra.push(guarda(sc, q, zg + H + 0.65, [-T[0], -T[1]])); }
     const sc2 = sc && sc.clone(); if (sc2) { const q = at((dx - sx) / 2, 0.47); extra.push(guarda(sc2, q, zg + H + 0.65, T)); }
   }

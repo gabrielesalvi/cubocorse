@@ -4,6 +4,7 @@
 // giocatore guidata dall'IA dopo il traguardo, motore KO e auto ferma → distrutta). Auto distrutta tolta dopo 3 s.
 // Gara secca: griglia, semaforo, giri, classifica, arrivo.
 import { Car, CARS, MODELLI_GUIDA } from './car.js';
+import { puntoLancio } from './lancio.js';
 import { AIDriver } from './ai.js';
 import { profiloIA } from './profili.js';
 import { buildRacingLine, buildRacingLineAsync } from './racingline.js';
@@ -128,7 +129,7 @@ export class Race {
       .filter((x) => x > 30 && x < Lt - 30).sort((a, b) => a - b);
     this.confini = conf;
     this.bestSett = conf.map((_, i) => opt.settoriRecord?.[i] ?? Infinity).concat(opt.settoriRecord?.[conf.length] ?? Infinity);
-    // time trial: solo il giocatore, giri illimitati, nessun semaforo, partenza da fermo 200 m prima dell'ultima curva
+    // time trial: solo il giocatore, giri illimitati, nessun semaforo, partenza da fermo prima dell'ultima curva, lancio.js
     // (giro di lancio: si passa il traguardo già lanciati); opt.lancioTT (metri prima del traguardo) la sostituisce
     this.timeTrial = !!opt.timeTrial;
     if (this.timeTrial) { this.laps = Infinity; this.penLimiti = false; this.penContatti = false; }
@@ -156,7 +157,7 @@ export class Race {
       const car = new Car(CARS[specIdx], tr, slot);
       // griglia: piazzole del circuito (opt.griglia = [{s, d}], s assoluto sulla pista) o schema generico
       const G = !this.timeTrial && opt.griglia && opt.griglia[slot];
-      if (this.timeTrial && this.lancio == null) this.lancio = opt.lancioTT ? -opt.lancioTT : this._partenzaLanciata();
+      if (this.timeTrial && this.lancio == null) this.lancio = opt.lancioTT ? -opt.lancioTT : puntoLancio(tr, racingLineFor(tr, CARS[0]));
       let dist = this.timeTrial ? this.lancio : -(7 + slot * 8.5);
       let d = this.timeTrial ? 0 : (slot % 2 ? 1 : -1) * tr.w[0] * 0.22;
       if (G) {
@@ -234,21 +235,6 @@ export class Race {
   }
 
   /** passo fisso */
-  /**
-   * time trial: distanza (negativa, dal traguardo) del punto 200 m prima dell'ingresso dell'ultima curva.
-   * L'ingresso è dove, risalendo dal centro della curva, la curvatura scende sotto 1/600 m⁻¹.
-   */
-  _partenzaLanciata() {
-    const tr = this.track, L = tr.length;
-    if (!tr.curve || !tr.curve.length) return -180;
-    const prima = (s) => (((tr.startS - s) % L) + L) % L; // metri dal punto s al traguardo
-    const ultima = tr.curve.reduce((a, c) => (prima(c.s) < prima(a.s) ? c : a));
-    let s = ultima.s, k = 0;
-    while (k < 300 && Math.abs(tr.kappa[Math.floor(tr.wrapS(s) / tr.step) % tr.n]) > 1 / 600) { s -= tr.step; k++; }
-    this.curvaLancio = ultima.name;
-    return -(prima(s) + 200);
-  }
-
   step(dt, playerInput) {
     const tr = this.track;
     const nUrti = this.impacts.length;
@@ -612,6 +598,7 @@ export class Race {
     if (!this.timeTrial || !car) return false;
     const tr = this.track, s = tr.wrapS(tr.startS + this.lancio), i = Math.floor(s / tr.step) % tr.n;
     car.lancia(s, rl ? rl.off[i] : 0, rl ? rl.v[i] : 40);
+    if (rl) car.yaw = rl.yaw[i];   // lungo la traiettoria, che può tagliare la pista di traverso
     car.dist = this.lancio;
     car.lap = 0; car.lapStart = this.time; car.lapPulito = true;
     car.sett = []; car.settStart = this.time;

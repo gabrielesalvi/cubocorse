@@ -114,6 +114,7 @@
       <section class="cat-p" data-cat="audio">
         <h3>Audio</h3>
         <div class="row"><label>Audio</label><div class="seg" id="audio"></div></div>
+        <div class="row"><label title="La musica durante la gara, sulle piste che ce l'hanno: Porto Azzurro e Colline">Musica</label><div class="seg" id="musica"></div></div>
       </section>
       <section class="cat-p" data-cat="info">
         <h3>Info</h3>
@@ -200,8 +201,8 @@
       <button class="pv" data-pv="grafica"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Grafica</button>
       <button class="pv" data-pv="audio"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Audio</button>
       <span class="spazio"></span>
-      <button data-act="fineTT" id="bfinett" class="hidden">Termina la sessione</button>
-      <div class="pdue"><button data-act="restart">Ricomincia</button><button data-act="menu">Esci</button></div>
+      <div class="pdue hidden" id="pduett"><button data-act="riparti" id="briparti" title="Torna al punto di lancio (tasto L)">Riparti</button><button data-act="fineTT" id="bfinett" title="Termina la sessione">Termina</button></div>
+      <div class="pdue" id="pduegara"><button data-act="restart">Ricomincia</button><button data-act="menu">Esci</button></div>
     </nav>
     <div class="pdestra">
       <div class="pclass" id="pclass"></div>

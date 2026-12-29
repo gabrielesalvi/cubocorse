@@ -70,7 +70,7 @@ export function elementiPubblico(livello) {
 }
 
 // ------------------------------------------------------------------ calcoli
-function offsetVettori(F, verso) {
+export function offsetVettori(F, verso) {
   const seg = [];
   for (let i = 0; i + 1 < F.length; i++) { const dx = F[i + 1][0] - F[i][0], dy = F[i + 1][1] - F[i][1], l = Math.hypot(dx, dy) || 1; seg.push([-dy / l * verso, dx / l * verso]); }
   return F.map((_, i) => {
@@ -309,10 +309,13 @@ function pezziPrato(el, terreno, P, nVis, rnd, asse = null) {
     }
   }
   const r = rettangolo(R), persone = [], nP = Math.min(nVis, capienza(el));
+  // 23-12: sui piazzali rialzati e i gradini dei landmark (terreno.rialzi, da landmarkCircuito) la gente sta sopra, non affondata
+  const rialzi = (terreno.rialzi || []).filter((q) => q.anello.some((v) => pip(v[0], v[1], R)) || R.some((v) => pip(v[0], v[1], q.anello))), quota = (x, y) => rialzi.reduce((z, q) => (q.z > z && pip(x, y, q.anello) ? q.z : z), terreno.z(x, y));
   for (let k = 0, prove = 0; k < nP && prove < nP * 6 + 50; prove++) {
     const s = (rnd() - 0.5) * r.L, t = (rnd() - 0.5) * r.W, x = r.c[0] + r.u[0] * s + r.v[0] * t, y = r.c[1] + r.u[1] * s + r.v[1] * t;
     if (!pip(x, y, R) || (el.buchi || []).some((h) => pip(x, y, h))) continue;
-    persone.push([x, y, terreno.z(x, y) + 0.06, rnd() * 6.28]); k++;
+    if (rialzi.some((q) => q.vuoto && pip(x, y, q.anello))) { k++; continue; }
+    persone.push([x, y, quota(x, y) + 0.06, rnd() * 6.28]); k++;
   }
   // rev. 17 (Gabriele): con l'asse (la guida) solo le persone nei primi 4 m dal bordo della zona verso la pista restano
   // complete; le altre (p[4] = true) usano sempre la versione semplice, anche da vicino

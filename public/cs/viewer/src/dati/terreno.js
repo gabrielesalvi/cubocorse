@@ -5,6 +5,8 @@ export class Terreno {
     this.q = new Uint16Array(buffer);
     if (this.q.length !== this.nx * this.ny) throw new Error('terreno: dimensioni non coerenti');
   }
+  /** 22-12: quote nuove dal costruttore veloce (stesso oggetto: chi lo usa le vede subito) */
+  sostituisci(meta, buffer) { Object.assign(this, meta); this.q = new Uint16Array(buffer); }
   zCella(i, j) {
     i = Math.max(0, Math.min(this.nx - 1, i)); j = Math.max(0, Math.min(this.ny - 1, j));
     return this.z0 + this.q[j * this.nx + i] * this.scala;

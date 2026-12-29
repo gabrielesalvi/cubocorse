@@ -957,6 +957,10 @@ export class Track {
     const hw = p.w / 2;
     const dd = Math.max(-hw, Math.min(hw, p.d));
     let y = p.cy + dd * Math.tan(p.bank);
+    if (this.supIn && p.wx != null) {                 // 29-12 (da Circuit Studio, 21-12 passo 3): cordolo rialzato e fuga più bassa dai poligoni
+      const t = this.supIn(p.wx, p.wz);
+      if (t >= 0) return y + (t === SURF.KERB ? 0.05 : t === SURF.ROAD ? 0 : -0.04);
+    }
     const E = p.d >= 0 ? this.R : this.L;
     const ad = Math.abs(p.d);
     if (ad > hw) {
@@ -989,6 +993,7 @@ export class Track {
   surface(p) {
     const E = p.d >= 0 ? this.R : this.L;
     const i = p.i;
+    if (this.supIn && p.wx != null) { const t = this.supIn(p.wx, p.wz); return t >= 0 ? t : E.run[i]; }   // 29-12 (da Circuit Studio, 21-12 passo 3)
     const ad = Math.abs(p.d), hw = p.w / 2;
     let type;
     if (ad <= hw) type = SURF.ROAD;

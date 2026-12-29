@@ -4,6 +4,19 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta nel
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## 1.7.0 — 29 dicembre 2026
+
+- Motori nuovi: V8, V12 e boxer hanno ognuno la sua voce, per te e per gli avversari.
+- Tre macchine, ognuna in due versioni che cambiano solo nell'aspetto: Falco e Astore, Vespro e Calabrone, Orsa e Airone.
+- Prestazioni più vicine: ogni macchina ha le piste dove va meglio.
+- Avversari: in coda nei tornanti non sterzano più via dall'auto dietro. A Porto Azzurro sul bagnato non finiscono più nei muri.
+- Time trial: il rilancio parte da più lontano e mai in mezzo a una curva, su tutte le piste.
+- Time trial: «Riparti» anche nel menu di pausa, non solo col tasto L.
+- Musica in pista: «Tarantella in derapata» alle Colline e «Scia di motoscafo» a Porto Azzurro. Si spegne dalle impostazioni, alla voce Audio.
+
+### Piste
+- Castegnello: pista nuova, con gli edifici del paese.
+
 ## 1.6.1 — 26 dicembre 2026
 
 - Time trial: quando fai un tempo da medaglia, la medaglia compare accanto a «Migliore» e ci resta.

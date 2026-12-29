@@ -39,6 +39,10 @@ function etichetta(html, classe, x, y, z, suClic) {
 
 export function etichetteCurve(circuito, suClic) {
   const g = new THREE.Group(); g.name = 'etichette-curve';
+  g.userData.quotaAsse = (c) => {                                     // 21-12: le curve dei circuiti dalla mappa non hanno «z»: la quota è quella dell'asse all'apice
+    const P = circuito.asse.punti, i = Math.round((c.apice ?? c.da ?? 0) / circuito.asse.passo_m) % P.length;
+    return P[(i + P.length) % P.length][2];
+  };
   rifaiEtichetteCurve(g, circuito.curve, suClic);
   const p = circuito.asse.punti[0];
   const sp = circuito.partenza?.linea_partenza_s;
@@ -55,7 +59,7 @@ export function etichetteCurve(circuito, suClic) {
 export function rifaiEtichetteCurve(g, curve, suClic) {
   for (const o of g.children.filter((o) => o.element?.classList.contains('etc-curva'))) g.remove(o);
   for (const c of curve) {
-    const o = etichetta(`<span class="num">${c.numero}</span><span class="etc-nome"></span>`, 'etc-curva' + (c.aggiunta ? ' aggiunta' : ''), c.xy[0], c.xy[1], (c.z ?? 0) + 7, (el) => suClic(c, el));
+    const o = etichetta(`<span class="num">${c.numero}</span><span class="etc-nome"></span>`, 'etc-curva' + (c.aggiunta ? ' aggiunta' : ''), c.xy[0], c.xy[1], (c.z ?? g.userData.quotaAsse?.(c) ?? 0) + 7, (el) => suClic(c, el));
     o.element.dataset.numero = c.numero; o.element.querySelector('.etc-nome').textContent = c.nome; g.add(o);
   }
 }

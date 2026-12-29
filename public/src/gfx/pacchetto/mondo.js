@@ -11,10 +11,9 @@ import { rialzo } from '../../../cs/viewer/src/costruttori/rialzo.js';
 import { nastro3d } from '../../../cs/viewer/src/costruttori/nastro.js';
 import { alberi } from '../../../cs/viewer/src/costruttori/alberi.js';
 import { SUPERFICI, SEGNI, SAGRATO } from '../../../cs/viewer/src/costruttori/stile.js';
-import { landmarkDettagliati } from '../../../cs/viewer/src/costruttori/landmark.js';
+import { landmarkCircuito, distributori } from '../../../cs/viewer/src/costruttori/landmark-su-misura.js';   // 22-12: landmark.js + modelli su misura (Hotel President)
 import { edificiCitta, campiSportivi, nucleoStorico } from '../../../cs/viewer/src/costruttori/citta.js';
 import { citta as oggettiCitta } from '../../../cs/viewer/src/costruttori/oggetti-citta.js';   // 04-12, da Circuit Studio (01-12)
-import { distributori } from '../../../cs/viewer/src/costruttori/distributori.js';
 import { paddock } from '../../../cs/viewer/src/costruttori/paddock.js';
 import { pubblico } from '../../../cs/viewer/src/costruttori/pubblico.js';
 import { arredi } from '../../../cs/viewer/src/costruttori/arredi.js';
@@ -23,6 +22,7 @@ import { applicaAsfalto, ambienteCielo, BAGNATO } from './asfalto.js';
 import { tassella } from './tassella.js';
 import { luciNotte, Notte } from '../../../cs/viewer/src/costruttori/notte.js';
 import { starsPoints } from '../textures.js';
+import { edificiGioco } from '../../../cs/viewer/src/costruttori/edifici-gioco.js';   // 23-12: a tinte piatte (circuito.citta_mondo)
 
 import { cediSeServe } from '../../cedi.js';
 import { alberiLeggeri } from './leggera.js';
@@ -39,22 +39,27 @@ export async function costruisciMondo(dati, v, avanza = () => {}, { leggera = fa
   g.rotation.x = -Math.PI / 2;
   const ombra = (o, cast = true, rec = true) => { o.traverse((m) => { if (m.isMesh) { m.castShadow = cast; m.receiveShadow = rec; } }); return o; };
   const add = (o, cast = false) => { g.add(ombra(o, cast, true)); return o; };
+  let muri = (l) => l;                                       // 22-12: toglie i muretti che un landmark su misura ridisegna
   const passi = [
     ['terreno', () => add(terrenoMesh(terreno, leggera ? { salto: 2 } : {}))],
     ['verde', () => add(superficie(contesto.verde, { terreno, colore: SUPERFICI.verde, scarto: 0.02, nome: 'Verde', passo: 10, lato: 10 * L2 }))],
     ['campi', () => add(superficie(contesto.campi, { terreno, colore: SUPERFICI.campo, scarto: 0.03, nome: 'Campi sportivi', lato: 6 * L2 }))],
     ['parcheggi', () => add(superficie(contesto.parcheggi, { terreno, colore: SUPERFICI.parcheggio, scarto: 0.035, nome: 'Parcheggi', lato: 6 * L2 }))],
     // 27-11: in tre passi (landmark, palazzi, campi) invece di uno: fra l'uno e l'altro il menu disegna
-    ['edifici', () => { g.userData._LM = landmarkDettagliati(circuito, contesto, terreno); add(g.userData._LM.gruppo, true); }],   // landmark descritti al posto dei volumi semplici
-    ['palazzi', () => { const LM = g.userData._LM; delete g.userData._LM;
-      add(edificiCitta(contesto.edifici.filter((e) => !LM.ids.has(e.landmark)), { asse: circuito.asse.punti, nucleo: nucleoStorico(circuito), ...(leggera ? { vicino: 60 } : {}) }), true); }],
+    ['edifici', () => { g.userData._LM = landmarkCircuito(circuito, contesto, terreno, versioni); muri = g.userData._LM.muri; add(g.userData._LM.gruppo, true); }],   // landmark descritti al posto dei volumi semplici
+    ['palazzi', async () => { const LM = g.userData._LM; delete g.userData._LM;
+      // 18-12: circuiti dalla mappa con gli edifici di Mondo (?edifici=cs per quelli di prima)
+      const EM = new URLSearchParams(globalThis.location?.search || '').get('edifici') === 'cs' ? null
+        : (circuito.citta_mondo || circuito.dalla_mappa) ? await edificiGioco({ base: `cs/pacchetti/${circuito.id}/`, terreno, circuito, contesto, landmark: LM.ids })
+          : null;
+      if (EM) add(EM, true); else add(edificiCitta(contesto.edifici.filter((e) => !LM.ids.has(e.landmark)), { asse: circuito.asse.punti, nucleo: nucleoStorico(circuito), ...(leggera ? { vicino: 60 } : {}) }), true); }],
     ['impianti sportivi', () => add(campiSportivi(contesto.campi, terreno), true)],
     ['pensiline', () => { const DS = distributori(circuito, contesto, terreno, versioni); add(DS.gruppo, true); add(volumi((contesto.pensiline || []).filter((p) => !DS.usate.has(p)), { nome: 'Pensiline' }), true); }],
     ['alberi', () => { const A = add(alberi(contesto.alberi, { terreno, nome: 'Alberi', escludi: (f) => f & (v === 'A' ? 1 : 2) }), true); if (leggera) g.userData.alberiLeggeri = alberiLeggeri(A); }],
   ];
   const alza = rialzo(circuito, V.bordi_pista, terreno);
   passi.push(
-    ['muri', () => lv.recinzioni && add(recinzioni(lv.recinzioni.linee, { terreno, nome: 'Muri', strada: circuito.asse.punti }), true)],
+    ['muri', () => lv.recinzioni && add(recinzioni(muri(lv.recinzioni.linee), { terreno, nome: 'Muri', strada: circuito.asse.punti }), true)],
     // rev. 11: lampioni, solo da vedere
     ['lampioni', () => { if (v === 'A') g.userData.lampioni = add(lampioni(circuito, { terreno, bordiA: versioni.A.bordi_pista, bordi: V.bordi_pista, edifici: contesto.edifici }), true); }],   // solo A
     // rev. 11 ter: cordoli verdi della ciclabile (solo A, il livello c'è solo lì) e pavimenti di via Roma (texture)
@@ -105,10 +110,10 @@ export async function costruisciMondo(dati, v, avanza = () => {}, { leggera = fa
   for (let k = 0; k < passi.length; k++) {
     avanza(k / passi.length, passi[k][0]);
     await pausa();
-    passi[k][1]();
+    await passi[k][1]();
   }
   // rev. 17: notte (luci delle sorgenti del circuito; accesa da main.js con l'ora «notte»)
-  const N = new Notte(luciNotte(dati, v, { lampioni: g.userData.lampioni }), terreno, { nLuci: 6 }); g.add(N.g); g.userData.notte = N;
+  const N = new Notte(luciNotte(dati, v, { lampioni: g.userData.lampioni }), terreno, { nLuci: 6, nFari: 4 }); g.add(N.g); g.userData.notte = N;
   // 21-11: lampade dei lampioni più piccole (1,6 m in cs/viewer, che è una copia: qui senza toccarla), come i fari
   N.g.traverse((o) => { if (o.isPoints && o.name === 'Lampade') o.material.size = 0.6; });
   await pausa();

@@ -10,7 +10,7 @@ const VER = new URL(self.location).searchParams.get('v') || 'x';
 const CARTELLA = new URL(self.registration ? self.registration.scope : self.location).pathname.replace(/[^a-z0-9]+/gi, '-');
 const PREFISSO = `cubo-corse${CARTELLA}`;
 const CACHE = `${PREFISSO}${VER}`;
-const GROSSI = /\/(cs\/pacchetti|vendor|fonts|icone|modelli)\/|\.(bin|glb|gltf|png|jpg|jpeg|webp|woff2|ktx2|mp3|ogg|wav)$/i;
+const GROSSI = /\/(cs\/pacchetti|vendor|fonts|icone|modelli)\/|\.(bin|glb|gltf|png|jpg|jpeg|webp|woff2|ktx2|mp3|m4a|ogg|wav)$/i;
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

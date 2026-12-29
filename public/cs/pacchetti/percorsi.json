@@ -17,5 +17,12 @@
    "id": "roncadelle-treangol",
    "nome": "Treangol (4 curve, 4,38 km)"
   }
+ ],
+ "mappa-castegnello-2": [
+  {
+   "id": "mappa-castegnello-2",
+   "nome": "castegnello (anello, 10 curve, 2,93 km)",
+   "dalla_mappa": true
+  }
  ]
 }

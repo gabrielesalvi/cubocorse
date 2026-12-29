@@ -70,7 +70,7 @@ export function pistaDaPacchetto(dati, v = 'B', opt = {}) { return finisci(passi
 /** 27-11: la stessa a pezzi, per il caricamento dietro il menu */
 export function pistaDaPacchettoAsync(dati, v = 'B', opt = {}) { return finisciAPezzi(passiPista(dati, v, opt)); }
 
-function* passiPista(dati, v = 'B', { profiloIA } = {}) {
+function* passiPista(dati, v = 'B', { profiloIA, superfici } = {}) {
   const { circuito, terreno } = dati, V = dati.versioni[v], lv = V.livelli;
   const P = circuito.asse.punti, n = P.length, passoA = circuito.asse.passo_m;
   const bp = V.bordi_pista;
@@ -118,7 +118,7 @@ function* passiPista(dati, v = 'B', { profiloIA } = {}) {
   const rSx = new Uint8Array(n), rDx = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     if ((i & 127) === 127) yield;
-    for (const [lato, R, ed, bb] of [[-1, rSx, bp.sinistra, barSx], [1, rDx, bp.destra, barDx]]) {
+    for (const [lato, R, ed, _kk, bb] of [[-1, rSx, bp.sinistra, kSx, barSx], [1, rDx, bp.destra, kDx, barDx]]) {
       // due punti nella fascia fra cordolo e barriera: vince il più "lento" (erba o ghiaia)
       const e = ed[i], b = bb[i], t1 = Math.min(b - 0.3, e + 0.8), t2 = Math.min(b - 0.3, e + 2.5);
       let r = SURF.RUNOFF;
@@ -272,6 +272,10 @@ function* passiPista(dati, v = 'B', { profiloIA } = {}) {
   };
   yield;
   const track = new Track(def);
+  // 21-12 (passo 3): superficie dai poligoni. Di serie solo sui circuiti dalla mappa (Roncadelle resta com'è: tempi sul giro);
+  // superfici: true/false (o '1'/'0', ?superfici= nella pagina, SUPERFICI= nei test) per forzarla.
+  const sv = superfici ?? globalThis.process?.env?.SUPERFICI;
+  if (sv != null && sv !== '' ? sv === true || sv === '1' : !!circuito.dalla_mappa) { yield; track.supIn = superficiDaPacchetto(lv); }
   if (track.pit) track.pit.limite = (circuito.pit?.limite_kmh || 60) / 3.6;
   return { track, mappa: { s: mappaS }, griglia, lunghezzaAsse: n * passoA };
 }
@@ -323,6 +327,74 @@ export function solidiDaPacchetto(lv, terreno) {
     out.push({ punti: e.punti.map(([x, y]) => [x, -y, terreno.z(x, y)]), tipo: BAR.WALL, r: 0.3, nome: 'newjersey' });
   }
   return out;
+}
+
+/**
+ * 21-12 (passo 3 del piano, prototipo nella Guida di CS): superficie sotto la ruota letta dai poligoni del pacchetto, non più
+ * dalla distanza dalla linea centrale. Griglia a celle di C m (0,25: un cordolo da 1 m sono 4 celle) a tasselli di T celle,
+ * creati solo dove ci sono pista, cordoli, fughe o corsia box; i marciapiedi si dipingono solo nei tasselli che esistono già.
+ * Ordine di pittura = precedenza (vince l'ultimo): marciapiede < erba < ghiaia < fuga in asfalto < corsia box < pista < cordolo.
+ * Ritorna (X, Z) in coordinate della fisica → tipo SURF, o -1 se lì non c'è nessun poligono (vale la regola di prima).
+ */
+export function superficiDaPacchetto(lv, C = 0.25, T = 256) {
+  const tasselli = new Map(), lato = C * T;
+  const chiave = (tc, tr) => tc * 100003 + tr;
+  const strati = [
+    [lv.marciapiedi, SURF.SIDEWALK, false], [lv.fuga_erba, SURF.GRASS, true], [lv.fuga_ghiaia, SURF.GRAVEL, true],
+    [lv.fuga_asfalto, SURF.RUNOFF, true], [lv.corsia_box, SURF.ROAD, true], [lv.pista, SURF.ROAD, true], [lv.cordoli, SURF.KERB, true],
+  ];
+  // prima passata: i tasselli toccati dagli strati che li creano (così i marciapiedi, dipinti per primi, li trovano)
+  const segna = (crea, r, c0, c1) => {
+    const tr = Math.floor(r / T);
+    for (let tc = Math.floor(c0 / T); tc <= Math.floor(c1 / T); tc++) {
+      const k = chiave(tc, tr);
+      if (crea && !tasselli.has(k)) tasselli.set(k, new Uint8Array(T * T));
+    }
+  };
+  const righe = (p, fn) => {                                  // righe pari/dispari di un poligono con buchi: fn(r, c0, c1)
+    const R_ = new Map();
+    for (const A of [p.anello, ...(p.buchi || [])]) {
+      if (!A || A.length < 3) continue;
+      for (let i = 0, j = A.length - 1; i < A.length; j = i++) {
+        const xa = A[j][0], ya = A[j][1], xb = A[i][0], yb = A[i][1];
+        if (ya === yb) continue;
+        const lo = Math.min(ya, yb), hi = Math.max(ya, yb);
+        for (let r = Math.ceil(lo / C - 0.5); r <= Math.floor(hi / C - 0.5); r++) {
+          const yc = (r + 0.5) * C;
+          if (yc < lo || yc >= hi) continue;
+          let xs = R_.get(r); if (!xs) R_.set(r, (xs = []));
+          xs.push(xa + ((yc - ya) * (xb - xa)) / (yb - ya));
+        }
+      }
+    }
+    for (const [r, xs] of R_) {
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const c0 = Math.ceil(xs[k] / C - 0.5), c1 = Math.floor(xs[k + 1] / C - 0.5);
+        if (c1 >= c0) fn(r, c0, c1);
+      }
+    }
+  };
+  for (const [L, , crea] of strati) if (crea) for (const p of L?.poligoni || []) righe(p, (r, c0, c1) => segna(true, r, c0, c1));
+  for (const [L, tipo] of strati) {
+    const v = tipo + 1;
+    for (const p of L?.poligoni || []) righe(p, (r, c0, c1) => {
+      const tr = Math.floor(r / T), rr = r - tr * T;
+      for (let c = c0; c <= c1;) {
+        const tc = Math.floor(c / T), fine = Math.min(c1, tc * T + T - 1), G = tasselli.get(chiave(tc, tr));
+        if (G) G.fill(v, rr * T + (c - tc * T), rr * T + (fine - tc * T) + 1);
+        c = fine + 1;
+      }
+    });
+  }
+  const fn = (X, Z) => {
+    const c = Math.floor(X / C), r = Math.floor(-Z / C), G = tasselli.get(chiave(Math.floor(c / T), Math.floor(r / T)));
+    if (!G) return -1;
+    const q = G[(r - Math.floor(r / T) * T) * T + (c - Math.floor(c / T) * T)];
+    return q ? q - 1 : -1;
+  };
+  fn.tasselli = tasselli.size; fn.lato = lato;
+  return fn;
 }
 
 /**

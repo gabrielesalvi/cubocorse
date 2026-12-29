@@ -1,0 +1,11 @@
+{
+ "versione": "6b331829",
+ "server": "http://claw04.tail07bec2.ts.net:8940",
+ "moduli": 46,
+ "altri_file": [
+  "engine/carvings.webp",
+  "sagome-worker.js",
+  "scheletri-worker.js",
+  "vendor/straight-skeleton/dist/index.js"
+ ]
+}

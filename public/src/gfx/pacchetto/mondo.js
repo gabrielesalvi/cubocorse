@@ -22,6 +22,7 @@ import { applicaAsfalto, ambienteCielo, BAGNATO } from './asfalto.js';
 import { tassella } from './tassella.js';
 import { luciNotte, Notte } from '../../../cs/viewer/src/costruttori/notte.js';
 import { starsPoints } from '../textures.js';
+import { edificiMondo } from '../../../cs/viewer/src/costruttori/edifici-mondo.js';
 import { edificiGioco } from '../../../cs/viewer/src/costruttori/edifici-gioco.js';   // 23-12: a tinte piatte (circuito.citta_mondo)
 
 import { cediSeServe } from '../../cedi.js';
@@ -48,10 +49,12 @@ export async function costruisciMondo(dati, v, avanza = () => {}, { leggera = fa
     // 27-11: in tre passi (landmark, palazzi, campi) invece di uno: fra l'uno e l'altro il menu disegna
     ['edifici', () => { g.userData._LM = landmarkCircuito(circuito, contesto, terreno, versioni); muri = g.userData._LM.muri; add(g.userData._LM.gruppo, true); }],   // landmark descritti al posto dei volumi semplici
     ['palazzi', async () => { const LM = g.userData._LM; delete g.userData._LM;
-      // 18-12: circuiti dalla mappa con gli edifici di Mondo (?edifici=cs per quelli di prima)
-      const EM = new URLSearchParams(globalThis.location?.search || '').get('edifici') === 'cs' ? null
-        : (circuito.citta_mondo || circuito.dalla_mappa) ? await edificiGioco({ base: `cs/pacchetti/${circuito.id}/`, terreno, circuito, contesto, landmark: LM.ids })
-          : null;
+      // circuiti dalla mappa: gli stessi edifici di Circuit Studio, forme e colori di ognuno, senza le foto di facciata (non si
+      // possono pubblicare). ?edifici=cs = volumi semplici, ?edifici=gioco = tinte piatte, che però perdono le forme su misura
+      const scelta = new URLSearchParams(globalThis.location?.search || '').get('edifici'), base = `cs/pacchetti/${circuito.id}/`;
+      const EM = scelta === 'cs' ? null
+        : circuito.citta_mondo || (circuito.dalla_mappa && scelta === 'gioco') ? await edificiGioco({ base, terreno, circuito, contesto, landmark: LM.ids })
+          : circuito.dalla_mappa ? await edificiMondo({ base, terreno, foto: false }) : null;
       if (EM) add(EM, true); else add(edificiCitta(contesto.edifici.filter((e) => !LM.ids.has(e.landmark)), { asse: circuito.asse.punti, nucleo: nucleoStorico(circuito), ...(leggera ? { vicino: 60 } : {}) }), true); }],
     ['impianti sportivi', () => add(campiSportivi(contesto.campi, terreno), true)],
     ['pensiline', () => { const DS = distributori(circuito, contesto, terreno, versioni); add(DS.gruppo, true); add(volumi((contesto.pensiline || []).filter((p) => !DS.usate.has(p)), { nome: 'Pensiline' }), true); }],

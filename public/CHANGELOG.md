@@ -4,6 +4,10 @@ Le novità di ogni versione, per chi gioca. La versione del gioco è scritta nel
 Ogni pista ha una sua versione: quando cambia in un modo che sposta i tempi sul giro, la classifica riparte
 e quella di prima resta consultabile dalla tendina dei record.
 
+## 1.7.1 — 29 dicembre 2026
+
+- Castegnello: edifici con le loro forme e i loro colori, compresa la torre dell'acqua.
+
 ## 1.7.0 — 29 dicembre 2026
 
 - Motori nuovi: V8, V12 e boxer hanno ognuno la sua voce, per te e per gli avversari.

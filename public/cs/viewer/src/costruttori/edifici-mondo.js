@@ -53,8 +53,10 @@ export async function motore(server) {
     return { gen, arch, tc, src };
   })().catch((e) => { libreria = null; throw e; }));
 }
-async function carica(server) {
-  const M = await motore(server), mappa = server + '/v1/mappa';
+async function carica(server, conFoto = true) {
+  const M = await motore(server);
+  if (!conFoto) return M;
+  const mappa = server + '/v1/mappa';
   await (foto ||= (async () => M.src.setPhotos(await (await fetch(mappa, { signal: AbortSignal.timeout(15000) })).json(), mappa))().catch((e) => { foto = null; throw e; }));   // foto vere di facciata
   return M;
 }
@@ -70,14 +72,21 @@ function perZ(m) {
   m.customProgramCacheKey = () => chiave.call(m) + '|quota-z';
 }
 
+/** toglie da un edificio le foto sue (facciate intere e ritagli incollati sul muro): restano forma, colori e aperture */
+function senzaFoto(o) {
+  if (o?.facciate) for (const [lato, f] of Object.entries(o.facciate)) if (f?.img) delete o.facciate[lato];   // quel lato prende le finestre del generatore
+  if (o?.ricetta?.pezzi) o.ricetta.pezzi = o.ricetta.pezzi.filter((p) => !p.img);
+}
+
 /** il gruppo è nelle coordinate del pacchetto (x est, y nord, z quota), come gli altri costruttori.
- *  opz: base (cartella del pacchetto), terreno, mondoZ (la scena ha la quota in Z: viewer), renderer (riflessi dei vetri), ridisegna */
-export async function edificiMondo({ base, terreno, mondoZ = false, renderer = null, ridisegna = () => {} }) {
+ *  opz: base (cartella del pacchetto), terreno, mondoZ (la scena ha la quota in Z: viewer), renderer (riflessi dei vetri), ridisegna,
+ *  foto (false = niente foto vere di facciata e nessuna richiesta al server: il gioco pubblico; forme e colori restano gli stessi) */
+export async function edificiMondo({ base, terreno, mondoZ = false, renderer = null, ridisegna = () => {}, foto: conFoto = true }) {
   try {
     const r = await fetch(base + 'edifici-mondo.json', { cache: 'no-cache' });
     if (!r.ok) return null;
     const D = await r.json(), [ox, oy] = D.spostamento;
-    const { gen, arch, tc } = await carica(D.server);
+    const { gen, arch, tc } = await carica(D.server, conFoto);
     gen.onFotoCaricata(ridisegna);
     if (!materiali) {
       materiali = arch.buildingMaterials({}, { texture: true });
@@ -95,6 +104,7 @@ export async function edificiMondo({ base, terreno, mondoZ = false, renderer = n
     const opz = { seed: 0, lod: 2, densita: 1, balconi: 1, palette: 'lombarda', zref: 0, override: {}, instanceTrim: true };
     for (const t of D.tasselli) {
       const td = { volumi: t.volumi };
+      if (!conFoto) for (const v of td.volumi) senzaFoto(v._override);
       tc.prepareVolumes(td, quota);
       tc.annotateActivities(td, D.luoghi, () => '');
       const override = {};
